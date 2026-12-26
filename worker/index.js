@@ -11,8 +11,13 @@ const PERFUMES = [
 const PERFUME_MAP = new Map(PERFUMES.map(p => [p.id, p]));
 const ALLOWED_SIZES = new Set([20, 50]);
 const ALLOWED_STATUSES = new Set(["pending", "confirmed", "shipped", "delivered", "cancelled"]);
+const ALLOWED_PAYMENTS = new Set(["upi"]);
+const ALLOWED_PAYMENT_STATUSES = new Set(["pending", "submitted", "paid"]);
 const SESSION_COOKIE = "lafin_session";
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const CUSTOMER_COOKIE = "lafin_user";
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (admin)
+const CUSTOMER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days (customer)
+const PBKDF2_ITERATIONS = 100000;
 const MAX_BODY_BYTES = 32 * 1024;
 const enc = new TextEncoder();
 
@@ -66,6 +71,18 @@ async function sha256Hex(input) {
   return bytesToHex(new Uint8Array(digest));
 }
 
+async function hashPassword(password) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERATIONS },
+    keyMaterial,
+    32 * 8
+  );
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
+}
+
 async function verifyPassword(password, storedHash) {
   if (typeof password !== "string" || typeof storedHash !== "string") return false;
   const parts = storedHash.split("$");
@@ -97,9 +114,9 @@ function parseCookies(header) {
   return map;
 }
 
-function sessionCookieHeader(token, isHttps, maxAgeSec) {
+function buildCookie(name, token, isHttps, maxAgeSec) {
   const attrs = [
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    `${name}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Strict",
@@ -107,6 +124,49 @@ function sessionCookieHeader(token, isHttps, maxAgeSec) {
   ];
   if (isHttps) attrs.push("Secure");
   return attrs.join("; ");
+}
+
+function sessionCookieHeader(token, isHttps, maxAgeSec) {
+  return buildCookie(SESSION_COOKIE, token, isHttps, maxAgeSec);
+}
+
+function customerCookieHeader(token, isHttps, maxAgeSec) {
+  return buildCookie(CUSTOMER_COOKIE, token, isHttps, maxAgeSec);
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 200;
+}
+
+async function getCustomerSession(request, env) {
+  const token = parseCookies(request.headers.get("Cookie"))[CUSTOMER_COOKIE];
+  if (!token || token.length < 32) return null;
+  const tokenHash = await sha256Hex(token);
+  const row = await env.DB
+    .prepare(
+      `SELECT cs.token_hash, cs.expires_at, c.id, c.name, c.email, c.phone, c.created_at
+       FROM customer_sessions cs
+       JOIN customers c ON c.id = cs.customer_id
+       WHERE cs.token_hash = ?`
+    )
+    .bind(tokenHash)
+    .first();
+  if (!row) return null;
+  if (Number(row.expires_at) <= Date.now()) {
+    await env.DB.prepare("DELETE FROM customer_sessions WHERE token_hash = ?").bind(tokenHash).run();
+    return null;
+  }
+  return row;
+}
+
+function formatCustomer(c) {
+  return {
+    id: Number(c.id),
+    name: c.name,
+    email: c.email,
+    phone: c.phone || "",
+    created_at: c.created_at
+  };
 }
 
 function isSameOrigin(request, url) {
@@ -188,6 +248,8 @@ function formatOrder(r) {
   return {
     id: Number(r.id),
     order_code: r.order_code,
+    customer_id: r.customer_id === null || r.customer_id === undefined ? null : Number(r.customer_id),
+    customer_email: r.customer_email || "",
     customer_name: r.customer_name,
     customer_phone: r.customer_phone,
     customer_address: r.customer_address,
@@ -195,11 +257,126 @@ function formatOrder(r) {
     notes: r.notes || "",
     items,
     total_amount: r.total_amount === null ? null : Number(r.total_amount),
+    payment_method: ALLOWED_PAYMENTS.has(r.payment_method) ? r.payment_method : "upi",
+    payment_status: ALLOWED_PAYMENT_STATUSES.has(r.payment_status) ? r.payment_status : "pending",
+    utr: r.utr || "",
+    courier: r.courier || "",
+    tracking_id: r.tracking_id || "",
+    current_location: r.current_location || "",
     status: r.status,
     stock_restored: Number(r.stock_restored) === 1,
     created_at: r.created_at,
     updated_at: r.updated_at
   };
+}
+
+/* ---------- Customer auth routes ---------- */
+
+async function createCustomerSession(env, customerId, url) {
+  const rawBytes = new Uint8Array(32);
+  crypto.getRandomValues(rawBytes);
+  const token = bytesToHex(rawBytes);
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = Date.now() + CUSTOMER_SESSION_TTL_MS;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM customer_sessions WHERE expires_at <= ?").bind(Date.now()),
+    env.DB.prepare("INSERT INTO customer_sessions (token_hash, customer_id, expires_at) VALUES (?, ?, ?)").bind(tokenHash, customerId, expiresAt)
+  ]);
+  return customerCookieHeader(token, url.protocol === "https:", CUSTOMER_SESSION_TTL_MS / 1000);
+}
+
+async function handleCustomerRegister(request, env, url) {
+  const dbErr = ensureConfigured(env);
+  if (dbErr) return json({ ok: false, error: dbErr }, 503);
+  if (!isSameOrigin(request, url)) return json({ ok: false, error: "Forbidden origin." }, 403);
+
+  let body;
+  try { body = await readJson(request); } catch (e) {
+    return badRequest(e.message === "BODY_TOO_LARGE" ? "Request too large." : "Invalid JSON body.");
+  }
+
+  const name = cleanStr(body.name, 100);
+  const email = cleanStr(body.email, 200).toLowerCase();
+  const phone = cleanStr(body.phone, 24).replace(/[^\d+\-\s()]/g, "");
+  const password = String(body.password ?? "");
+
+  if (name.length < 2) return badRequest("Please enter your name.");
+  if (!isValidEmail(email)) return badRequest("Please enter a valid email address.");
+  if (password.length < 6) return badRequest("Password must be at least 6 characters.");
+  if (password.length > 128) return badRequest("Password is too long.");
+
+  const existing = await env.DB.prepare("SELECT id FROM customers WHERE email = ?").bind(email).first();
+  if (existing) return json({ ok: false, error: "An account with this email already exists. Please sign in." }, 409);
+
+  const passwordHash = await hashPassword(password);
+  try {
+    await env.DB
+      .prepare("INSERT INTO customers (name, email, phone, password_hash) VALUES (?, ?, ?, ?)")
+      .bind(name, email, phone, passwordHash)
+      .run();
+  } catch (err) {
+    if (/UNIQUE/i.test(String(err?.message || ""))) {
+      return json({ ok: false, error: "An account with this email already exists. Please sign in." }, 409);
+    }
+    throw err;
+  }
+
+  const customer = await env.DB
+    .prepare("SELECT id, name, email, phone, created_at FROM customers WHERE email = ?")
+    .bind(email)
+    .first();
+  const cookie = await createCustomerSession(env, customer.id, url);
+  return json({ ok: true, customer: formatCustomer(customer) }, 201, { "Set-Cookie": cookie });
+}
+
+async function handleCustomerLogin(request, env, url) {
+  const dbErr = ensureConfigured(env);
+  if (dbErr) return json({ ok: false, error: dbErr }, 503);
+  if (!isSameOrigin(request, url)) return json({ ok: false, error: "Forbidden origin." }, 403);
+
+  let body;
+  try { body = await readJson(request); } catch {
+    return badRequest("Invalid request body.");
+  }
+
+  const email = cleanStr(body.email, 200).toLowerCase();
+  const password = String(body.password ?? "");
+  if (!email || !password) return badRequest("Enter both email and password.");
+
+  const customer = await env.DB
+    .prepare("SELECT id, name, email, phone, password_hash, created_at FROM customers WHERE email = ?")
+    .bind(email)
+    .first();
+
+  if (!customer || !(await verifyPassword(password, customer.password_hash))) {
+    await new Promise(r => setTimeout(r, 350));
+    return json({ ok: false, error: "Invalid email or password." }, 401);
+  }
+
+  const cookie = await createCustomerSession(env, customer.id, url);
+  return json({ ok: true, customer: formatCustomer(customer) }, 200, { "Set-Cookie": cookie });
+}
+
+async function handleCustomerLogout(request, env, url) {
+  if (!isSameOrigin(request, url)) return json({ ok: false, error: "Forbidden origin." }, 403);
+  const token = parseCookies(request.headers.get("Cookie"))[CUSTOMER_COOKIE];
+  if (token && env.DB) {
+    const tokenHash = await sha256Hex(token);
+    await env.DB.prepare("DELETE FROM customer_sessions WHERE token_hash = ?").bind(tokenHash).run();
+  }
+  return json({ ok: true }, 200, { "Set-Cookie": customerCookieHeader("", url.protocol === "https:", 0) });
+}
+
+async function handleCustomerOrders(request, env) {
+  const dbErr = ensureConfigured(env);
+  if (dbErr) return json({ ok: false, error: dbErr }, 503);
+  const session = await getCustomerSession(request, env);
+  if (!session) return json({ ok: false, error: "Please sign in first." }, 401);
+  const { results } = await env.DB
+    .prepare("SELECT * FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50")
+    .bind(session.id)
+    .all();
+  return json({ ok: true, orders: (results || []).map(formatOrder) });
 }
 
 /* ---------- Public routes ---------- */
@@ -213,25 +390,33 @@ async function handleCatalog(env) {
   return json({ ok: true, items: enrichInventory(results || []) });
 }
 
-async function handleCreateOrder(request, env) {
+async function handleCreateOrder(request, env, url) {
   const dbErr = ensureConfigured(env);
   if (dbErr) return json({ ok: false, error: dbErr }, 503);
+  if (!isSameOrigin(request, url)) return json({ ok: false, error: "Forbidden origin." }, 403);
+
+  const customer = await getCustomerSession(request, env);
+  if (!customer) {
+    return json({ ok: false, error: "Please create an account or sign in before placing your order." }, 401);
+  }
 
   let body;
   try { body = await readJson(request); } catch (e) {
     return badRequest(e.message === "BODY_TOO_LARGE" ? "Request too large." : "Invalid JSON body.");
   }
 
-  const name = cleanStr(body.name, 100);
-  const phone = cleanStr(body.phone, 24).replace(/[^\d+\-\s()]/g, "");
+  const name = cleanStr(body.name || customer.name, 100);
+  const phone = cleanStr(body.phone || customer.phone, 24).replace(/[^\d+\-\s()]/g, "");
   const address = cleanStr(body.address, 400);
   const pin = cleanStr(body.pin, 12).replace(/[^\dA-Za-z\s-]/g, "");
   const notes = cleanStr(body.notes, 300);
+  const paymentMethod = cleanStr(body.payment_method, 24).toLowerCase() || "upi";
 
   if (name.length < 2) return badRequest("Please enter your name.");
   if (phone.replace(/\D/g, "").length < 8) return badRequest("Please enter a valid phone number.");
   if (address.length < 6) return badRequest("Please enter your delivery address.");
   if (pin.replace(/\D/g, "").length < 4) return badRequest("Please enter a valid PIN code.");
+  if (!ALLOWED_PAYMENTS.has(paymentMethod)) return badRequest("Please choose a valid payment method.");
 
   if (!Array.isArray(body.items) || !body.items.length || body.items.length > 20) {
     return badRequest("Your bag is empty.");
@@ -297,13 +482,16 @@ async function handleCreateOrder(request, env) {
   const finalTotal = allPriced ? totalAmount : null;
   const insertStmt = env.DB
     .prepare(
-      `INSERT INTO orders (order_code, customer_name, customer_phone, customer_address, customer_pin, notes, items_json, total_amount, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
+      `INSERT INTO orders (order_code, customer_id, customer_email, customer_name, customer_phone, customer_address, customer_pin, notes, items_json, total_amount, payment_method, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
     )
-    .bind(orderCode, name, phone, address, pin, notes, JSON.stringify(lineItems), finalTotal);
+    .bind(orderCode, customer.id, customer.email, name, phone, address, pin, notes, JSON.stringify(lineItems), finalTotal, paymentMethod);
+  const syncPhoneStmt = phone
+    ? [env.DB.prepare("UPDATE customers SET phone = ?, updated_at = datetime('now') WHERE id = ? AND (phone = '' OR phone IS NULL)").bind(phone, customer.id)]
+    : [];
 
   try {
-    await env.DB.batch([...updateStmts, insertStmt]);
+    await env.DB.batch([...updateStmts, insertStmt, ...syncPhoneStmt]);
   } catch (err) {
     const msg = String(err?.message || "");
     if (/CHECK constraint|CONSTRAINT/i.test(msg)) {
@@ -318,9 +506,92 @@ async function handleCreateOrder(request, env) {
       order_code: orderCode,
       items: lineItems,
       total_amount: finalTotal,
+      payment_method: paymentMethod,
+      payment_status: "pending",
       status: "pending"
     }
   }, 201);
+}
+
+async function handleSubmitPaymentRef(request, env, url, orderCodeRaw) {
+  const dbErr = ensureConfigured(env);
+  if (dbErr) return json({ ok: false, error: dbErr }, 503);
+  if (!isSameOrigin(request, url)) return json({ ok: false, error: "Forbidden origin." }, 403);
+
+  const customer = await getCustomerSession(request, env);
+  if (!customer) return json({ ok: false, error: "Please sign in to submit payment details." }, 401);
+
+  const orderCode = cleanStr(orderCodeRaw, 20).toUpperCase();
+  let body;
+  try { body = await readJson(request); } catch {
+    return badRequest("Invalid JSON body.");
+  }
+
+  const utr = cleanStr(body.utr, 32).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (utr.length < 6) return badRequest("Please enter a valid UPI Transaction ID / UTR (at least 6 characters).");
+
+  const existing = await env.DB
+    .prepare("SELECT id, customer_id, payment_status FROM orders WHERE order_code = ?")
+    .bind(orderCode)
+    .first();
+  if (!existing || Number(existing.customer_id) !== Number(customer.id)) {
+    return json({ ok: false, error: "Order not found." }, 404);
+  }
+  if (existing.payment_status === "paid") {
+    return json({ ok: true, payment_status: "paid", utr });
+  }
+
+  await env.DB
+    .prepare("UPDATE orders SET utr = ?, payment_status = 'submitted', updated_at = datetime('now') WHERE id = ?")
+    .bind(utr, existing.id)
+    .run();
+
+  return json({ ok: true, payment_status: "submitted", utr });
+}
+
+async function handleTrackLookup(request, env, url) {
+  const dbErr = ensureConfigured(env);
+  if (dbErr) return json({ ok: false, error: dbErr }, 503);
+  if (!isSameOrigin(request, url)) return json({ ok: false, error: "Forbidden origin." }, 403);
+
+  let body;
+  try { body = await readJson(request); } catch {
+    return badRequest("Invalid JSON body.");
+  }
+
+  const orderCode = cleanStr(body.order_code, 20).toUpperCase();
+  const phoneDigits = String(body.phone ?? "").replace(/\D/g, "").slice(-10);
+  if (!orderCode || phoneDigits.length < 8) {
+    return badRequest("Enter your order code and phone number.");
+  }
+
+  const row = await env.DB.prepare("SELECT * FROM orders WHERE UPPER(order_code) = ?").bind(orderCode).first();
+  const storedDigits = String(row?.customer_phone || "").replace(/\D/g, "").slice(-10);
+  if (!row || storedDigits !== phoneDigits) {
+    await new Promise(r => setTimeout(r, 250));
+    return json({ ok: false, error: "Order not found. Check your order code and phone number." }, 404);
+  }
+
+  const full = formatOrder(row);
+  // Privacy: omit street address on unauthenticated lookup
+  return json({
+    ok: true,
+    order: {
+      order_code: full.order_code,
+      items: full.items,
+      total_amount: full.total_amount,
+      payment_method: full.payment_method,
+      payment_status: full.payment_status,
+      utr: full.utr,
+      status: full.status,
+      courier: full.courier,
+      tracking_id: full.tracking_id,
+      current_location: full.current_location,
+      customer_pin: full.customer_pin,
+      created_at: full.created_at,
+      updated_at: full.updated_at
+    }
+  });
 }
 
 /* ---------- Auth routes ---------- */
@@ -381,9 +652,10 @@ async function handleLogout(request, env, url) {
 /* ---------- Protected admin routes ---------- */
 
 async function handleOverview(env) {
-  const [ordersRes, invRes] = await Promise.all([
+  const [ordersRes, invRes, custRes] = await Promise.all([
     env.DB.prepare("SELECT status, total_amount FROM orders").all(),
-    env.DB.prepare("SELECT stock, in_stock FROM inventory").all()
+    env.DB.prepare("SELECT stock, in_stock FROM inventory").all(),
+    env.DB.prepare("SELECT COUNT(*) AS cnt FROM customers").first()
   ]);
   const orders = ordersRes.results || [];
   const inv = invRes.results || [];
@@ -412,8 +684,41 @@ async function handleOverview(env) {
       revenue,
       total_stock: totalStock,
       low_stock: lowStock,
-      out_of_stock: outOfStock
+      out_of_stock: outOfStock,
+      total_customers: Number(custRes?.cnt || 0)
     }
+  });
+}
+
+async function handleListCustomers(env, url) {
+  const q = cleanStr(url.searchParams.get("q"), 80).toLowerCase();
+  let sql = `
+    SELECT
+      c.id, c.name, c.email, c.phone, c.created_at,
+      COUNT(o.id) AS order_count,
+      COALESCE(SUM(CASE WHEN o.status != 'cancelled' AND o.total_amount IS NOT NULL THEN o.total_amount ELSE 0 END), 0) AS total_spent
+    FROM customers c
+    LEFT JOIN orders o ON o.customer_id = c.id
+  `;
+  const params = [];
+  if (q) {
+    sql += " WHERE LOWER(c.name) LIKE ? OR LOWER(c.email) LIKE ? OR LOWER(c.phone) LIKE ?";
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+  sql += " GROUP BY c.id ORDER BY c.id DESC LIMIT 250";
+  const { results } = await env.DB.prepare(sql).bind(...params).all();
+  return json({
+    ok: true,
+    customers: (results || []).map(r => ({
+      id: Number(r.id),
+      name: r.name,
+      email: r.email,
+      phone: r.phone || "",
+      created_at: r.created_at,
+      order_count: Number(r.order_count || 0),
+      total_spent: Number(r.total_spent || 0)
+    }))
   });
 }
 
@@ -508,7 +813,12 @@ async function handleUpdateOrder(request, env, id) {
 
   const nextStatus = body.status !== undefined ? cleanStr(body.status, 20).toLowerCase() : existing.status;
   if (!ALLOWED_STATUSES.has(nextStatus)) return badRequest("Invalid order status.");
+  const nextPayStatus = body.payment_status !== undefined ? cleanStr(body.payment_status, 20).toLowerCase() : (existing.payment_status || "pending");
+  if (!ALLOWED_PAYMENT_STATUSES.has(nextPayStatus)) return badRequest("Invalid payment status.");
   const nextNotes = body.notes !== undefined ? cleanStr(body.notes, 500) : existing.notes;
+  const nextCourier = body.courier !== undefined ? cleanStr(body.courier, 80) : (existing.courier || "");
+  const nextTrackingId = body.tracking_id !== undefined ? cleanStr(body.tracking_id, 80) : (existing.tracking_id || "");
+  const nextLocation = body.current_location !== undefined ? cleanStr(body.current_location, 140) : (existing.current_location || "");
   const shouldRestore = body.restore_stock === true && nextStatus === "cancelled" && Number(existing.stock_restored) === 0;
 
   const stmts = [];
@@ -528,14 +838,14 @@ async function handleUpdateOrder(request, env, id) {
     }
     stmts.push(
       env.DB
-        .prepare("UPDATE orders SET status = ?, notes = ?, stock_restored = 1, updated_at = datetime('now') WHERE id = ?")
-        .bind(nextStatus, nextNotes, orderId)
+        .prepare("UPDATE orders SET status = ?, payment_status = ?, notes = ?, courier = ?, tracking_id = ?, current_location = ?, stock_restored = 1, updated_at = datetime('now') WHERE id = ?")
+        .bind(nextStatus, nextPayStatus, nextNotes, nextCourier, nextTrackingId, nextLocation, orderId)
     );
   } else {
     stmts.push(
       env.DB
-        .prepare("UPDATE orders SET status = ?, notes = ?, updated_at = datetime('now') WHERE id = ?")
-        .bind(nextStatus, nextNotes, orderId)
+        .prepare("UPDATE orders SET status = ?, payment_status = ?, notes = ?, courier = ?, tracking_id = ?, current_location = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(nextStatus, nextPayStatus, nextNotes, nextCourier, nextTrackingId, nextLocation, orderId)
     );
   }
 
@@ -568,9 +878,26 @@ export default {
     try {
       // Public API
       if (path === "/api/catalog" && method === "GET") return await handleCatalog(env);
-      if (path === "/api/orders" && method === "POST") return await handleCreateOrder(request, env);
+      if (path === "/api/orders" && method === "POST") return await handleCreateOrder(request, env, url);
+      if (path === "/api/track" && method === "POST") return await handleTrackLookup(request, env, url);
 
-      // Auth API
+      const payMatch = path.match(/^\/api\/orders\/([A-Za-z0-9-]+)\/payment$/);
+      if (payMatch && method === "POST") return await handleSubmitPaymentRef(request, env, url, payMatch[1]);
+
+      // Customer Auth API
+      if (path === "/api/auth/register" && method === "POST") return await handleCustomerRegister(request, env, url);
+      if (path === "/api/auth/login" && method === "POST") return await handleCustomerLogin(request, env, url);
+      if (path === "/api/auth/logout" && method === "POST") return await handleCustomerLogout(request, env, url);
+      if (path === "/api/auth/me" && method === "GET") {
+        const dbErr = ensureConfigured(env);
+        if (dbErr) return json({ ok: false, error: dbErr }, 503);
+        const c = await getCustomerSession(request, env);
+        if (!c) return json({ ok: false, error: "Not signed in." }, 401);
+        return json({ ok: true, customer: formatCustomer(c) });
+      }
+      if (path === "/api/auth/orders" && method === "GET") return await handleCustomerOrders(request, env);
+
+      // Auth API (Admin)
       if (path === "/api/admin/login" && method === "POST") return await handleLogin(request, env, url);
       if (path === "/api/admin/logout" && method === "POST") return await handleLogout(request, env, url);
 
@@ -586,6 +913,7 @@ export default {
           return json({ ok: true, email: auth.session.admin_email });
         }
         if (path === "/api/admin/overview" && method === "GET") return await handleOverview(env);
+        if (path === "/api/admin/customers" && method === "GET") return await handleListCustomers(env, url);
         if (path === "/api/admin/inventory" && method === "GET") return await handleCatalog(env);
         if (path === "/api/admin/inventory" && method === "PUT") return await handleUpdateInventory(request, env);
         if (path === "/api/admin/orders" && method === "GET") return await handleListOrders(env, url);

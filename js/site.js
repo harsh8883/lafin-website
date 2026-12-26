@@ -24,6 +24,7 @@
     <symbol id="word" viewBox="26 185.8 421.5 51.6"><path fill="currentColor" fill-rule="evenodd" d="M26.25 187L33 187L33 233.25C45 233.25 57.5 233 68.5 231.75L67.75 236.5L26.25 236.5ZM102 236.5L132.25 186L135 186L166 236.5L158.25 236.5L148 220L115.75 220L105.75 236.5ZM117.75 216.75L146 216.75L131.75 194ZM260 187L301 187L301.5 191.75C295 190.5 285 190.25 266.75 190.25L266.75 209.5L295.25 209.5L295 212.75L266.75 212.75L266.75 236.5L260 236.5ZM343 187L349.75 187L349.75 236.5L343 236.5ZM394.75 186L443.5 226L443.5 187L447 187L447 237.25L398 197.5L398 236.5L394.75 236.5Z"/></symbol>
     <symbol id="i-wa" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></symbol>
     <symbol id="i-bag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" d="M5 8.5h14l1 12H4zM8.5 11V7a3.5 3.5 0 017 0v4"/></symbol>
+    <symbol id="i-track" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" d="M3 6.5h11v10H3zM14 10h3.6l3.4 3.6v2.9h-7zM7.5 18.5a2 2 0 110-4 2 2 0 010 4zm10 0a2 2 0 110-4 2 2 0 010 4z"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 8.5h16M4 15.5h11"/></symbol>
     <symbol id="i-call" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M5 4h4l1.6 4.4-2.3 1.7a12 12 0 005.6 5.6l1.7-2.3L20 15v4a1.6 1.6 0 01-1.7 1.6A15.6 15.6 0 013.4 5.7 1.6 1.6 0 015 4z"/></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M12 21s7-6.2 7-11.5A7 7 0 005 9.500C5 14.800 12 21 12 21zM12 12a2.500 2.500 0 100-5 2.500 2.500 0 000 5z"/></symbol>
@@ -97,6 +98,10 @@
     drawBag();
   };
 
+  const PAYMENT_LABELS = {
+    upi: "UPI (GPay / PhonePe / Paytm)"
+  };
+
   function order(extra = {}) {
     const rows = Object.entries(bag).map(([k, n]) => {
       const { id, size } = parseKey(k), p = find(id), pr = unitPrice(p, size);
@@ -104,10 +109,12 @@
     });
     const priced = Object.keys(bag).every(k => { const { id, size } = parseKey(k); return !!unitPrice(find(id), size); });
     const total = Object.entries(bag).reduce((a, [k, n]) => { const { id, size } = parseKey(k); return a + (unitPrice(find(id), size) || 0) * n; }, 0);
+    const payLabel = extra.payment ? (PAYMENT_LABELS[extra.payment] || extra.payment) : "";
     const lines = [
       extra.code ? `Hello LA FIN, I placed order ${extra.code}:` : "Hello LA FIN, I would like to order:",
       ...rows,
       priced ? `Total: ${rupees(total)}` : "Please tell me the price and delivery time.",
+      payLabel ? `Payment method: ${payLabel}` : null,
       "",
       `My name: ${extra.name || ""}`,
       extra.phone ? `Phone: ${extra.phone}` : null,
@@ -116,7 +123,10 @@
     ].filter(v => v !== null);
     return { text: lines.join("\n"), priced, total };
   }
-  const draft = { name: "", phone: "", address: "", pin: "", notes: "" };
+  const draft = { name: "", phone: "", address: "", pin: "", notes: "", payment: "upi" };
+  const authDraft = { mode: "register", name: "", email: "", password: "", phone: "" };
+  let currentCustomer = null;
+  let customerChecked = false;
   let lastOrder = null;
   let backendOnline = location.protocol !== "file:";
 
@@ -130,11 +140,15 @@
     <dialog class="picker glass" id="size-picker" aria-labelledby="size-title">
       <div data-size-body></div>
     </dialog>
+    <dialog class="picker glass" id="upi-pay" aria-labelledby="upi-title">
+      <div data-upi-body></div>
+    </dialog>
     <dialog class="sheet sheet--left glass" id="menu" aria-labelledby="menu-title">
       <div class="sheet__top"><h2 id="menu-title">Perfumes</h2><button class="x" type="button" data-close aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
       <div class="sheet__body">
         <div class="pick" style="margin-top:4px">${list.map(p => `<a href="${p.id}.html" style="${vars(p)}"><span class="line__pic"><img src="${pic(p, "-s")}" alt="" width="200" height="345"></span><span><b>${esc(p.name)}</b><span>${esc(p.when)}</span></span></a>`).join("")}</div>
         <div class="menu__more">
+          <a href="track.html">Track my order</a>
           <a href="index.html#hour" data-close>Find your hour</a>
           <a href="index.html#bottle" data-close>The bottle</a>
           <a href="index.html#contact" data-close>Contact</a>
@@ -143,9 +157,57 @@
       </div>
     </dialog>`;
   document.body.append(dialogs);
-  const bagBox = $("#bag"), sizeBox = $("#size-picker"), menuBox = $("#menu");
+  const bagBox = $("#bag"), sizeBox = $("#size-picker"), upiBox = $("#upi-pay"), menuBox = $("#menu");
   const open = d => { if (!d.open) d.showModal ? d.showModal() : d.setAttribute("open", ""); };
   let pendingAdd = null;
+
+  function openUpiModal(ord) {
+    const amount = ord.total_amount;
+    const upiId = (S.upiId || "").trim();
+    const upiName = (S.upiName || S.name || "LA FIN Perfume").trim();
+    const qrImg = (S.upiQrImage || "").trim();
+    const upiLink = upiId
+      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}${amount ? `&am=${encodeURIComponent(amount)}` : ""}&cu=INR&tn=${encodeURIComponent(`LA FIN ${ord.order_code}`)}`
+      : "";
+    const qrSection = qrImg
+      ? `<div class="upi-qr"><img src="${esc(qrImg)}" alt="UPI payment QR code for ${esc(upiName)}"></div>`
+      : (upiId
+        ? `<div class="upi-qr upi-qr--text"><p>Scan with any UPI app or tap below to pay directly:</p><strong class="upi-id">${esc(upiId)}</strong></div>`
+        : `<div class="upi-qr upi-qr--setup"><p><strong>UPI QR code not set yet.</strong></p><p>Add your real <code>upiId</code> or QR image (<code>upiQrImage</code>) in <code>js/store.js</code>.</p></div>`);
+
+    const itemsSummary = (ord.items || []).map(it =>
+      `<li><span>${esc(it.name)} · ${esc(it.size)} ml × ${esc(it.qty)}</span><b>${it.lineTotal !== null && it.lineTotal !== undefined ? rupees(it.lineTotal) : "TBD"}</b></li>`
+    ).join("");
+
+    const body = $("[data-upi-body]", upiBox);
+    body.innerHTML = `
+      <div class="picker__top picker__top--plain">
+        <div class="picker__head">
+          <h2 id="upi-title">Pay via UPI</h2>
+          <p>Order <b>${esc(ord.order_code)}</b> saved successfully</p>
+        </div>
+        <button class="x" type="button" data-close aria-label="Close payment window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+      </div>
+      <div class="picker__body upi-body">
+        ${amount !== null && amount !== undefined ? `<div class="upi-amount"><span>Amount to pay</span><b>${rupees(amount)}</b></div>` : ""}
+        ${qrSection}
+        ${upiId ? `<div class="upi-actions"><a class="btn btn--ink btn--wide" href="${esc(upiLink)}">Open UPI App (GPay / PhonePe / Paytm)</a><button type="button" class="btn btn--line btn--wide" data-copy-upi="${esc(upiId)}">Copy UPI ID: ${esc(upiId)}</button></div>` : ""}
+        <ul class="upi-items">${itemsSummary}</ul>
+        <form class="checkout" id="utr-form" data-code="${esc(ord.order_code)}" novalidate>
+          <div class="checkout__err" data-utr-err role="alert" hidden></div>
+          <div class="upi-ok" data-utr-ok role="status" hidden></div>
+          <label class="upi-label">
+            <span>Already paid? Enter UPI Transaction ID / UTR</span>
+            <input type="text" name="utr" placeholder="12-digit UTR / Ref No." maxlength="32" required>
+          </label>
+          <button type="submit" class="btn btn--ink btn--wide" data-submit-utr>Confirm payment reference</button>
+        </form>
+        <a class="btn btn--line btn--wide" href="pay.html?code=${encodeURIComponent(ord.order_code)}">Open full QR payment page</a>
+        <a class="btn btn--line btn--wide" href="track.html?code=${encodeURIComponent(ord.order_code)}">Track my order &amp; product status</a>
+      </div>`;
+    if (bagBox.open) bagBox.close();
+    open(upiBox);
+  }
 
   const sizeBottleImg = (p, size) => `<span class="size-opt__vis size-opt__vis--${size}" aria-hidden="true"><img src="${picForSize(p, size)}" alt="" decoding="async"></span>`;
 
@@ -201,7 +263,7 @@
     const box = $("[data-bag]"), foot = $("[data-bagfoot]");
     if (!n) {
       const done = lastOrder
-        ? `<div class="order-done" role="status"><strong>Order saved: ${esc(lastOrder.code)}</strong><p>Open WhatsApp to confirm delivery and payment.</p><a class="btn btn--ink btn--wide" href="${lastOrder.waUrl}" target="_blank" rel="noopener">${use("i-wa")}Open WhatsApp</a></div>`
+        ? `<div class="order-done" role="status"><strong>Order placed: ${esc(lastOrder.code)}</strong><p>Payment: UPI. Pay with QR code or check live order status anytime.</p><div class="order-done__btns"><button type="button" class="btn btn--ink btn--wide" data-reopen-upi>Show UPI QR code</button><a class="btn btn--line btn--wide" href="track.html?code=${encodeURIComponent(lastOrder.code)}">Track my order</a></div></div>`
         : "";
       box.innerHTML = `${done}<p>${lastOrder ? "Add more perfumes anytime." : "Nothing here yet. Pick one to start."}</p><div class="pick">${list.filter(p => anySizeInStock(p)).map(p => `<button type="button" data-add="${p.id}" style="${vars(p)}"><span class="line__pic"><img src="${pic(p, "-s")}" alt="" width="200" height="345"></span><span><b>${esc(p.name)}</b><span>${esc(p.when)}</span></span><span>Add</span></button>`).join("")}</div>`;
       foot.hidden = true; return;
@@ -212,8 +274,33 @@
     }).join("");
     const o = order();
     foot.hidden = false;
+    if (backendOnline && !currentCustomer) {
+      const isReg = authDraft.mode !== "login";
+      foot.innerHTML = `
+        ${o.priced ? `<div class="total"><span>Total</span><span>${rupees(o.total)}</span></div>` : ""}
+        <div class="bag-auth">
+          <div class="bag-auth__tabs" role="tablist" aria-label="Customer account">
+            <button type="button" role="tab" class="bag-auth__tab${isReg ? " is-active" : ""}" data-auth-mode="register" aria-selected="${isReg}">Create account</button>
+            <button type="button" role="tab" class="bag-auth__tab${!isReg ? " is-active" : ""}" data-auth-mode="login" aria-selected="${!isReg}">Sign in</button>
+          </div>
+          <p class="bag-auth__note">${isReg ? "Create your account first to place your order." : "Sign in to continue to delivery details."}</p>
+          <form class="checkout" id="bag-auth-form" novalidate>
+            <div class="checkout__err" data-auth-err role="alert" hidden></div>
+            ${isReg ? `<input type="text" name="auth_name" placeholder="Full name" autocomplete="name" value="${esc(authDraft.name)}" required>` : ""}
+            <input type="email" name="auth_email" placeholder="Email address" autocomplete="email" value="${esc(authDraft.email)}" required>
+            <div class="bag-pw">
+              <input type="password" name="auth_password" placeholder="${isReg ? "Create password (min 6 chars)" : "Password"}" autocomplete="${isReg ? "new-password" : "current-password"}" value="${esc(authDraft.password)}" required>
+              <button type="button" data-toggle-bag-pw aria-label="Show password">Show</button>
+            </div>
+            ${isReg ? `<input type="tel" name="auth_phone" placeholder="Phone / WhatsApp (optional)" autocomplete="tel" value="${esc(authDraft.phone)}">` : ""}
+            <button class="btn btn--ink btn--wide" type="submit" data-submit-auth>${isReg ? "Create account &amp; continue" : "Sign in &amp; continue"}</button>
+          </form>
+        </div>`;
+      return;
+    }
     foot.innerHTML = `
       ${o.priced ? `<div class="total"><span>Total</span><span>${rupees(o.total)}</span></div>` : ""}
+      ${currentCustomer ? `<div class="bag-user"><span>Signed in as <b>${esc(currentCustomer.email)}</b></span><span class="bag-user__links"><a href="track.html">My orders</a><button type="button" data-customer-logout>Sign out</button></span></div>` : ""}
       <form class="checkout" id="checkout-form" novalidate>
         <div class="checkout__err" data-checkout-err role="alert" hidden></div>
         <div class="checkout__row">
@@ -225,9 +312,17 @@
           <input type="text" name="pin" placeholder="PIN code" inputmode="numeric" autocomplete="postal-code" value="${esc(draft.pin)}" required>
           <input type="text" name="notes" placeholder="Note (optional)" value="${esc(draft.notes)}">
         </div>
-        <button class="btn btn--ink btn--wide" type="submit" data-submit-order>${use("i-wa")}Place order &amp; open WhatsApp</button>
+        <fieldset class="pay-pick">
+          <legend>Payment method</legend>
+          <div class="pay-opt is-on pay-opt--single">
+            <b>UPI</b>
+            <span>GPay / PhonePe / Paytm</span>
+          </div>
+          <p class="pay-note">${S.upiId ? `UPI ID: <b>${esc(S.upiId)}</b> — QR code opens right after you place your order.` : "The UPI QR payment window opens right after you place your order."}</p>
+        </fieldset>
+        <button class="btn btn--ink btn--wide" type="submit" data-submit-order>Place order &amp; show QR code</button>
       </form>
-      <p>${o.priced ? "Your order is saved and opens in WhatsApp to confirm delivery and payment." : "Your order is saved and opens in WhatsApp. We reply with the price, delivery and payment."}</p>`;
+      <p>No WhatsApp redirect needed — track your order and delivery status on the site.</p>`;
   }
 
   /* ---------- Top bar ---------- */
@@ -243,7 +338,7 @@
       <button class="bar__menu" type="button" data-openmenu aria-haspopup="dialog" aria-label="Open menu" style="border:0;background:none;min-height:44px;align-items:center;border-radius:12px;padding:0 13px">${use("i-menu")}</button>
       <a class="bar__logo" href="${home ? "#top" : "index.html"}" aria-label="LA FIN Perfume, home"><svg class="lf" aria-hidden="true"><use href="#lf"/></svg><svg class="word" aria-hidden="true"><use href="#word"/></svg></a>
       <div class="bar__side">
-        <a data-wa href="#" aria-label="Message us on WhatsApp">${use("i-wa")}</a>
+        <a href="track.html" aria-label="Track your order" title="Track order">${use("i-track")}</a>
         <button type="button" data-openbag aria-haspopup="dialog">${use("i-bag")}<span class="t">Bag</span><span class="count">0</span></button>
       </div>
     </header>`;
@@ -492,7 +587,36 @@
     } catch { /* Graceful fallback to store.js when offline or static-only */ }
   }
 
+  async function syncCustomer() {
+    if (location.protocol === "file:") return;
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
+      customerChecked = true;
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && data.customer) {
+          currentCustomer = data.customer;
+          if (!draft.name && data.customer.name) draft.name = data.customer.name;
+          if (!draft.phone && data.customer.phone) draft.phone = data.customer.phone;
+          drawBag();
+        }
+      } else if (res.status === 401) {
+        currentCustomer = null;
+        drawBag();
+      } else if (res.status === 404 || res.status === 405) {
+        backendOnline = false;
+        drawBag();
+      }
+    } catch { /* offline */ }
+  }
+
   /* ---------- Start ---------- */
+  // If opened via VS Code Live Server (port 5500), redirect automatically to the running Wrangler Worker backend.
+  if ((location.hostname === "127.0.0.1" || location.hostname === "localhost") && location.port === "5500") {
+    fetch("http://127.0.0.1:8787/api/catalog", { mode: "no-cors", cache: "no-store" })
+      .then(() => location.replace(`http://127.0.0.1:8787${location.pathname}${location.search}${location.hash}`))
+      .catch(() => {});
+  }
   if (home) {
     cabinet($("[data-cabinet]"), list);
     hourFinder($("#hour"));
@@ -502,13 +626,149 @@
   $$("[data-wa]").forEach(a => { a.href = wa(hello); a.target = "_blank"; a.rel = "noopener"; });
   drawBag(); toneBar();
   syncCatalog();
+  syncCustomer();
 
   bagBox.addEventListener("input", e => {
     const inp = e.target;
     if (inp.name && inp.name in draft) draft[inp.name] = inp.value;
+    else if (inp.name === "auth_name") authDraft.name = inp.value;
+    else if (inp.name === "auth_email") authDraft.email = inp.value;
+    else if (inp.name === "auth_password") authDraft.password = inp.value;
+    else if (inp.name === "auth_phone") authDraft.phone = inp.value;
   });
 
+  bagBox.addEventListener("click", async e => {
+    const tab = e.target.closest("[data-auth-mode]");
+    if (tab) {
+      authDraft.mode = tab.dataset.authMode;
+      drawBag();
+      return;
+    }
+    const pwToggle = e.target.closest("[data-toggle-bag-pw]");
+    if (pwToggle) {
+      const inp = pwToggle.previousElementSibling;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      pwToggle.textContent = show ? "Hide" : "Show";
+      pwToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      return;
+    }
+    const outBtn = e.target.closest("[data-customer-logout]");
+    if (outBtn) {
+      try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch { /* ignore */ }
+      currentCustomer = null;
+      drawBag();
+    }
+  });
+
+  upiBox.addEventListener("click", async e => {
+    const copyBtn = e.target.closest("[data-copy-upi]");
+    if (copyBtn) {
+      try {
+        await navigator.clipboard.writeText(copyBtn.dataset.copyUpi);
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = "UPI ID copied!";
+        setTimeout(() => { copyBtn.textContent = orig; }, 1800);
+      } catch { /* ignore */ }
+    }
+  });
+
+  upiBox.addEventListener("submit", async e => {
+    const form = e.target.closest("#utr-form");
+    if (!form) return;
+    e.preventDefault();
+    const errBox = $("[data-utr-err]", form);
+    const okBox = $("[data-utr-ok]", form);
+    const btn = $("[data-submit-utr]", form);
+    errBox.hidden = true;
+    okBox.hidden = true;
+
+    const code = form.dataset.code;
+    const utr = form.utr.value.trim();
+    if (utr.replace(/[^A-Za-z0-9]/g, "").length < 6) {
+      errBox.textContent = "Please enter a valid UPI Transaction ID / UTR (at least 6 characters).";
+      errBox.hidden = false;
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(code)}/payment`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ utr })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errBox.textContent = data.error || "Could not save payment reference.";
+        errBox.hidden = false;
+      } else {
+        okBox.textContent = `Payment reference saved (${data.utr}). We will verify and confirm your order soon.`;
+        okBox.hidden = false;
+        form.utr.value = data.utr;
+        form.utr.disabled = true;
+        btn.hidden = true;
+      }
+    } catch {
+      errBox.textContent = "Network error. Please try again.";
+      errBox.hidden = false;
+    } finally {
+      if (!btn.hidden) { btn.disabled = false; btn.textContent = "Confirm payment reference"; }
+    }
+  });
+
+  let savedOrder = null;
   bagBox.addEventListener("submit", async e => {
+    const authForm = e.target.closest("#bag-auth-form");
+    if (authForm) {
+      e.preventDefault();
+      const errBox = $("[data-auth-err]", authForm);
+      const btn = $("[data-submit-auth]", authForm);
+      errBox.hidden = true;
+      const isReg = authDraft.mode !== "login";
+      const name = authDraft.name.trim();
+      const email = authDraft.email.trim();
+      const password = authDraft.password;
+      const phone = authDraft.phone.trim();
+
+      if (isReg && name.length < 2) { errBox.textContent = "Please enter your full name."; errBox.hidden = false; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { errBox.textContent = "Please enter a valid email address."; errBox.hidden = false; return; }
+      if (password.length < (isReg ? 6 : 1)) { errBox.textContent = isReg ? "Password must be at least 6 characters." : "Please enter your password."; errBox.hidden = false; return; }
+
+      btn.disabled = true;
+      const orig = btn.innerHTML;
+      btn.textContent = isReg ? "Creating account…" : "Signing in…";
+      try {
+        const res = await fetch(isReg ? "/api/auth/register" : "/api/auth/login", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(isReg ? { name, email, password, phone } : { email, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errBox.textContent = data.error || `Could not continue (${res.status}).`;
+          errBox.hidden = false;
+          btn.disabled = false;
+          btn.innerHTML = orig;
+          return;
+        }
+        currentCustomer = data.customer;
+        authDraft.password = "";
+        if (!draft.name && data.customer.name) draft.name = data.customer.name;
+        if (!draft.phone && data.customer.phone) draft.phone = data.customer.phone;
+        drawBag();
+      } catch {
+        errBox.textContent = "Network error. Please try again.";
+        errBox.hidden = false;
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+      return;
+    }
+
     const form = e.target.closest("#checkout-form");
     if (!form) return;
     e.preventDefault();
@@ -521,6 +781,7 @@
     const address = draft.address.trim();
     const pin = draft.pin.trim();
     const notes = draft.notes.trim();
+    const payment = "upi";
 
     if (name.length < 2) { errBox.textContent = "Please enter your name."; errBox.hidden = false; return; }
     if (phone.replace(/\D/g, "").length < 8) { errBox.textContent = "Please enter a valid phone number."; errBox.hidden = false; return; }
@@ -536,16 +797,22 @@
     const origText = btn.innerHTML;
     btn.textContent = "Saving order…";
 
-    let savedCode = "";
+    let createdOrder = null;
     if (backendOnline) {
       try {
         const res = await fetch("/api/orders", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, phone, address, pin, notes, items })
+          body: JSON.stringify({ name, phone, address, pin, notes, payment_method: payment, items })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
+          if (res.status === 401) {
+            currentCustomer = null;
+            drawBag();
+            return;
+          }
           if (res.status === 400 || res.status === 409) {
             errBox.textContent = data.error || "Could not place order. Please check your bag.";
             errBox.hidden = false;
@@ -553,30 +820,41 @@
             btn.innerHTML = origText;
             return;
           }
-          // If backend isn't deployed yet (404/503), still allow ordering via WhatsApp.
         } else if (data.ok && data.order) {
-          savedCode = data.order.order_code;
+          createdOrder = data.order;
         }
       } catch {
-        // Network error or static preview: fall through to WhatsApp
+        errBox.textContent = "Could not save your order. Please check your connection and try again.";
+        errBox.hidden = false;
+        btn.disabled = false;
+        btn.innerHTML = origText;
+        return;
       }
     }
 
-    const msg = order({ code: savedCode, name, phone, address, pin, notes }).text;
-    const waUrl = wa(msg);
-    lastOrder = { code: savedCode || "WhatsApp draft", waUrl };
+    if (!createdOrder) {
+      errBox.textContent = "Order service is unavailable right now. Please try again shortly.";
+      errBox.hidden = false;
+      btn.disabled = false;
+      btn.innerHTML = origText;
+      return;
+    }
+
+    savedOrder = createdOrder;
+    lastOrder = { code: createdOrder.order_code, payment };
     bag = {};
     saveBag();
     drawBag();
-    if (savedCode) syncCatalog();
-    window.open(waUrl, "_blank", "noopener");
+    syncCatalog();
+    openUpiModal(createdOrder);
   });
 
   document.addEventListener("click", e => {
     const t = e.target.closest("button, a, dialog"); if (!t) return;
     if (t.tagName === "DIALOG") { const r = t.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) t.close(); return; }
     const d = t.dataset;
-    if ("openbag" in d) open(bagBox);
+    if ("reopenUpi" in d && savedOrder) openUpiModal(savedOrder);
+    else if ("openbag" in d) open(bagBox);
     else if ("openmenu" in d) open(menuBox);
     else if ("close" in d) t.closest("dialog").close();
     else if (d.go) window.lafinGo?.(+d.go);

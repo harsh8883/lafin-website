@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<title>UPI QR Payment | LA FIN Perfume</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b0f08">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ysabeau:wght@400..800&family=Ysabeau+Office:wght@400..700&display=swap">
+<link rel="stylesheet" href="css/track.css">
+<style>
+  .pay-wrap { width: min(500px, 100% - 28px); margin: 28px auto 64px; display: grid; gap: 18px; }
+  .pay-card {
+    background: var(--card); border-radius: 26px; padding: clamp(22px, 4vw, 32px);
+    box-shadow: inset 0 0 0 1px rgb(178 122 29 / .38), 0 24px 50px -28px rgb(43 15 8 / .45);
+    display: grid; gap: 16px; text-align: center;
+  }
+  .pay-card h1 { font-size: clamp(1.85rem, 4vw, 2.3rem); }
+  .pay-sub { color: var(--ink-soft); font-size: .96rem; }
+  .pay-amt {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-radius: 14px; background: rgb(255 255 255 / .82);
+    box-shadow: inset 0 0 0 1px rgb(178 122 29 / .32);
+  }
+  .pay-amt span { font-size: .92rem; color: var(--ink-soft); font-weight: 600; }
+  .pay-amt b { font: 700 1.6rem/1 var(--title); color: var(--ink); }
+  .pay-qr {
+    display: grid; justify-items: center; gap: 8px; padding: 18px;
+    border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .pay-qr img { width: min(250px, 100%); height: auto; border-radius: 12px; }
+  .pay-items { list-style: none; margin: 0; padding: 12px 14px; border-radius: 14px; background: rgb(255 255 255 / .65); display: grid; gap: 6px; font-size: .94rem; text-align: left; }
+  .pay-items li { display: flex; justify-content: space-between; gap: 10px; }
+  .pay-form { display: grid; gap: 10px; text-align: left; }
+  .pay-form label { display: grid; gap: 6px; font-size: .9rem; font-weight: 650; color: var(--ink-soft); }
+  .pay-form input { width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid rgb(43 15 8 / .22); border-radius: 11px; background: #fff; }
+  .pay-note-demo {
+    padding: 10px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn);
+    font-size: .88rem; font-weight: 600;
+  }
+  .pay-btns { display: grid; gap: 8px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="lf" viewBox="173 14.5 170.5 160.5"><path fill="currentColor" d="M187 15.83L224.67 15.83L224.67 16.67C215.67 18 211 22 211 30.67L211 115.33L196 117.33L196 30.67C196 22 194 18 187 16.67ZM174.17 133.33C180.67 123.67 187.67 118 196.67 114.83C204 112.17 213.33 111.83 222.67 111.67C233.33 111.5 245 111.83 256.67 111.33C275 110.67 286 106.33 293.17 97.17C290 110.33 280.67 118.17 266.67 118.5C252.33 118.83 237.33 115.83 222.67 115.67C202 115.5 185.33 120.67 174.17 133.33ZM231.83 60.5L311.67 60.5L314.5 81.83C310.33 70 303.67 64.17 288.67 63.83L255.67 63.67L255.67 112.33L241 112.33L241 72.33C241 65.67 239 62.67 231.83 61.5ZM241 121.17L255.67 122.33L255.67 159.67C255.67 168.67 258.67 171.83 265.67 173L265.67 173.83L230.67 173.83L230.67 173C237.67 171.83 241 168.67 241 159.67Z"/><path fill="var(--gold)" d="M329.5 38.83C330.5 48.67 332.83 51 342.5 52C332.83 53 330.5 55.33 329.5 65.17C328.5 55.33 326.17 53 316.5 52C326.17 51 328.5 48.67 329.5 38.83Z"/></symbol>
+  <symbol id="word" viewBox="26 185.8 421.5 51.6"><path fill="currentColor" fill-rule="evenodd" d="M26.25 187L33 187L33 233.25C45 233.25 57.5 233 68.5 231.75L67.75 236.5L26.25 236.5ZM102 236.5L132.25 186L135 186L166 236.5L158.25 236.5L148 220L115.75 220L105.75 236.5ZM117.75 216.75L146 216.75L131.75 194ZM260 187L301 187L301.5 191.75C295 190.5 285 190.25 266.75 190.25L266.75 209.5L295.25 209.5L295 212.75L266.75 212.75L266.75 236.5L260 236.5ZM343 187L349.75 187L349.75 236.5L343 236.5ZM394.75 186L443.5 226L443.5 187L447 187L447 237.25L398 197.5L398 236.5L394.75 236.5Z"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="topbar__in">
+    <a class="brand" href="index.html" aria-label="LA FIN Perfume home">
+      <svg class="lf" aria-hidden="true"><use href="#lf"/></svg>
+      <svg class="word" aria-hidden="true"><use href="#word"/></svg>
+    </a>
+    <a class="btn btn--line btn--sm" href="index.html">← Back to store</a>
+  </div>
+</header>
+
+<main class="pay-wrap">
+  <article class="pay-card" id="pay-card">
+    <div>
+      <h1>Pay via UPI</h1>
+      <p class="pay-sub" id="pay-sub">Scan the QR code below using GPay, PhonePe, Paytm, or any UPI app.</p>
+    </div>
+
+    <div class="pay-note-demo" id="demo-banner">
+      Sample QR code for demo preview only — replace <code>img/upi-qr-sample.svg</code> with your real bank QR before accepting live payments.
+    </div>
+
+    <div class="pay-amt">
+      <span>Amount to pay</span>
+      <b id="pay-amount">₹999</b>
+    </div>
+
+    <div class="pay-qr">
+      <img id="pay-qr-img" src="img/upi-qr-sample.svg" alt="Sample UPI payment QR code">
+      <span id="pay-upi-text" style="font-size:.9rem;color:var(--ink-soft)">UPI • LA FIN Perfume</span>
+    </div>
+
+    <ul class="pay-items" id="pay-items">
+      <li><span>Sample preview: Aura X · 50 ml × 1</span><b>₹999</b></li>
+    </ul>
+
+    <form class="pay-form" id="utr-form" novalidate>
+      <div class="alert" id="utr-err" role="alert" hidden></div>
+      <div class="ok-msg" id="utr-ok" role="status" hidden></div>
+      <label>
+        <span>Enter UPI Transaction ID / UTR after paying</span>
+        <input type="text" id="utr-input" name="utr" placeholder="12-digit UTR / Ref No." maxlength="32" required>
+      </label>
+      <button type="submit" class="btn btn--ink" id="utr-btn">Confirm payment reference</button>
+    </form>
+
+    <div class="pay-btns">
+      <a class="btn btn--line" id="track-link" href="track.html">Track my order &amp; product status</a>
+    </div>
+  </article>
+</main>
+
+<script src="js/store.js"></script>
+<script>
+(() => {
+  "use strict";
+  const S = window.LAFIN || {};
+  const $ = q => document.querySelector(q);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const rupees = n => "₹" + Number(n).toLocaleString("en-IN");
+
+  const qr = (S.upiQrImage || "img/upi-qr-sample.svg").trim();
+  $("#pay-qr-img").src = qr;
+  if (S.upiId) {
+    $("#pay-upi-text").textContent = `UPI ID: ${S.upiId} • ${S.upiName || "LA FIN Perfume"}`;
+    if (!qr.includes("sample")) $("#demo-banner").hidden = true;
+  }
+
+  const code = new URLSearchParams(location.search).get("code");
+  let activeCode = "";
+
+  if (code) {
+    activeCode = code.toUpperCase();
+    $("#pay-sub").textContent = `Order ${activeCode} — scan with any UPI app to complete payment.`;
+    $("#track-link").href = `track.html?code=${encodeURIComponent(activeCode)}`;
+
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/orders", { credentials: "same-origin", cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const found = (data.orders || []).find(o => o.order_code === activeCode);
+        if (!found) return;
+        if (found.total_amount !== null) $("#pay-amount").textContent = rupees(found.total_amount);
+        $("#pay-items").innerHTML = (found.items || []).map(it =>
+          `<li><span>${esc(it.name)} · ${esc(it.size)} ml × ${esc(it.qty)}</span><b>${it.lineTotal !== null ? rupees(it.lineTotal) : "TBD"}</b></li>`
+        ).join("");
+        if (found.utr) {
+          $("#utr-input").value = found.utr;
+          $("#utr-ok").textContent = `Payment reference saved (${found.utr}). Status: ${found.payment_status}.`;
+          $("#utr-ok").hidden = false;
+        }
+      } catch { /* ignore */ }
+    })();
+  }
+
+  $("#utr-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = $("#utr-err"), ok = $("#utr-ok"), btn = $("#utr-btn");
+    err.hidden = true; ok.hidden = true;
+    const utr = $("#utr-input").value.trim();
+    if (utr.replace(/[^A-Za-z0-9]/g, "").length < 6) {
+      err.textContent = "Please enter a valid UPI Transaction ID / UTR (at least 6 characters).";
+      err.hidden = false;
+      return;
+    }
+    if (!activeCode) {
+      ok.textContent = `Demo mode: UTR "${utr}" captured. Place an order from the store to save it to your database.`;
+      ok.hidden = false;
+      return;
+    }
+    btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(activeCode)}/payment`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ utr })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        err.textContent = data.error || "Could not save payment reference.";
+        err.hidden = false;
+      } else {
+        ok.textContent = `Payment reference saved (${data.utr}). We will verify and confirm your order soon.`;
+        ok.hidden = false;
+      }
+    } catch {
+      err.textContent = "Network error. Please try again.";
+      err.hidden = false;
+    } finally {
+      btn.disabled = false; btn.textContent = "Confirm payment reference";
+    }
+  });
+})();
+</script>
+</body>
+</html>

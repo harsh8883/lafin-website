@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<title>Track Your Order | LA FIN Perfume</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b0f08">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ysabeau:wght@400..800&family=Ysabeau+Office:wght@400..700&display=swap">
+<link rel="stylesheet" href="css/track.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="lf" viewBox="173 14.5 170.5 160.5"><path fill="currentColor" d="M187 15.83L224.67 15.83L224.67 16.67C215.67 18 211 22 211 30.67L211 115.33L196 117.33L196 30.67C196 22 194 18 187 16.67ZM174.17 133.33C180.67 123.67 187.67 118 196.67 114.83C204 112.17 213.33 111.83 222.67 111.67C233.33 111.5 245 111.83 256.67 111.33C275 110.67 286 106.33 293.17 97.17C290 110.33 280.67 118.17 266.67 118.5C252.33 118.83 237.33 115.83 222.67 115.67C202 115.5 185.33 120.67 174.17 133.33ZM231.83 60.5L311.67 60.5L314.5 81.83C310.33 70 303.67 64.17 288.67 63.83L255.67 63.67L255.67 112.33L241 112.33L241 72.33C241 65.67 239 62.67 231.83 61.5ZM241 121.17L255.67 122.33L255.67 159.67C255.67 168.67 258.67 171.83 265.67 173L265.67 173.83L230.67 173.83L230.67 173C237.67 171.83 241 168.67 241 159.67Z"/><path fill="var(--gold)" d="M329.5 38.83C330.5 48.67 332.83 51 342.5 52C332.83 53 330.5 55.33 329.5 65.17C328.5 55.33 326.17 53 316.5 52C326.17 51 328.5 48.67 329.5 38.83Z"/></symbol>
+  <symbol id="word" viewBox="26 185.8 421.5 51.6"><path fill="currentColor" fill-rule="evenodd" d="M26.25 187L33 187L33 233.25C45 233.25 57.5 233 68.5 231.75L67.75 236.5L26.25 236.5ZM102 236.5L132.25 186L135 186L166 236.5L158.25 236.5L148 220L115.75 220L105.75 236.5ZM117.75 216.75L146 216.75L131.75 194ZM260 187L301 187L301.5 191.75C295 190.5 285 190.25 266.75 190.25L266.75 209.5L295.25 209.5L295 212.75L266.75 212.75L266.75 236.5L260 236.5ZM343 187L349.75 187L349.75 236.5L343 236.5ZM394.75 186L443.5 226L443.5 187L447 187L447 237.25L398 197.5L398 236.5L394.75 236.5Z"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="topbar__in">
+    <a class="brand" href="index.html" aria-label="LA FIN Perfume home">
+      <svg class="lf" aria-hidden="true"><use href="#lf"/></svg>
+      <svg class="word" aria-hidden="true"><use href="#word"/></svg>
+    </a>
+    <a class="btn btn--line btn--sm" href="index.html">← Back to store</a>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="intro">
+    <h1>Track your order</h1>
+    <p>See live payment status, courier details, and where your LA FIN perfume is right now.</p>
+  </section>
+
+  <section class="lookup-card">
+    <h2>Find an order</h2>
+    <form id="lookup-form" class="lookup-form" novalidate>
+      <input type="text" id="lookup-code" name="order_code" placeholder="Order code (e.g. LF-AB12CD)" autocomplete="off" required>
+      <input type="tel" id="lookup-phone" name="phone" placeholder="Phone number used on order" autocomplete="tel" required>
+      <button type="submit" class="btn btn--ink" id="lookup-btn">Track order</button>
+    </form>
+    <div class="alert" id="lookup-err" role="alert" hidden></div>
+  </section>
+
+  <section id="result-section" hidden></section>
+
+  <section id="my-orders-section" hidden>
+    <div class="sec-head">
+      <h2>My orders</h2>
+      <span id="user-badge"></span>
+    </div>
+    <div id="my-orders-list" class="orders"></div>
+  </section>
+</main>
+
+<script src="js/store.js"></script>
+<script src="js/track.js"></script>
+</body>
+</html>

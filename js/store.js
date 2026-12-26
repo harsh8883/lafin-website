@@ -22,6 +22,11 @@ window.LAFIN = {
   price: { 20: 499, 50: 999 },
   mrp: { 20: null, 50: null },
 
+  // Optional: paste your real UPI ID (for example "name@okaxis") and/or replace upiQrImage with your real QR photo.
+  upiId: "",
+  upiName: "LA FIN Perfume",
+  upiQrImage: "img/upi-qr-sample.svg",
+
   // Bottle sizes offered when adding a perfume to the bag (in ml).
   sizes: [20, 50],
 

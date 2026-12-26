@@ -16,12 +16,21 @@
     "choco-elixir": { lit: "#d9722c", juice: "#4a1607" }
   };
   const STATUSES = ["pending", "confirmed", "shipped", "delivered", "cancelled"];
+  const PAY_LABELS = { upi: "UPI" };
+  const PAY_STATUSES = [
+    ["pending", "Awaiting payment"],
+    ["submitted", "UTR submitted"],
+    ["paid", "Paid"]
+  ];
+  const PAY_STATUS_MAP = Object.fromEntries(PAY_STATUSES);
 
   const state = {
     email: "",
     status: "all",
     query: "",
+    customerQuery: "",
     orders: [],
+    customers: [],
     inventory: [],
     tab: "orders"
   };
@@ -46,7 +55,7 @@
     try { data = await res.json(); } catch { data = {}; }
     if (!res.ok) {
       const fallback = res.status === 405
-        ? "Backend API is not running here (HTTP 405). Run `npx wrangler dev` locally or deploy with Cloudflare Workers + D1 (see ADMIN-SETUP.md)."
+        ? `Wrong URL (${location.origin}) — this server does not run the backend API (HTTP 405). Open http://127.0.0.1:8787/admin.html instead.`
         : `Request failed (${res.status})`;
       const err = new Error(data.error || fallback);
       err.status = res.status;
@@ -84,8 +93,40 @@
     $("#kpi-orders").textContent = stats.total_orders;
     $("#kpi-pending").textContent = stats.pending_orders;
     $("#kpi-revenue").textContent = rupees(stats.revenue);
+    $("#kpi-customers").textContent = stats.total_customers ?? 0;
     $("#kpi-stock").textContent = stats.total_stock;
     $("#kpi-alerts").textContent = stats.low_stock + stats.out_of_stock;
+  }
+
+  function renderCustomers() {
+    const box = $("#customers-list");
+    if (!state.customers.length) {
+      box.innerHTML = `<div class="empty">No registered customers yet. Customers who create an account in the bag will appear here.</div>`;
+      return;
+    }
+    box.innerHTML = state.customers.map(c => {
+      const waPhone = String(c.phone || "").replace(/\D/g, "");
+      return `
+        <article class="cust-card">
+          <div class="cust-card__top">
+            <div>
+              <h3>${esc(c.name)}</h3>
+              <p>${esc(c.email)}</p>
+            </div>
+            <span class="badge badge--confirmed">#${c.id}</span>
+          </div>
+          <div class="cust-card__meta">
+            <span><b>Phone:</b> ${c.phone ? esc(c.phone) : "—"}</span>
+            <span><b>Joined:</b> ${esc(formatDate(c.created_at))}</span>
+            <span><b>Orders:</b> ${c.order_count}</span>
+            <span><b>Total spent:</b> ${rupees(c.total_spent)}</span>
+          </div>
+          <div class="order__links">
+            <a href="mailto:${esc(c.email)}">Email</a>
+            ${waPhone ? `<a href="tel:${esc(waPhone)}">Call</a><a href="https://wa.me/${esc(waPhone.length === 10 ? "91" + waPhone : waPhone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+          </div>
+        </article>`;
+    }).join("");
   }
 
   function renderOrders() {
@@ -108,6 +149,8 @@
             <div class="order__code">
               <b>${esc(o.order_code)}</b>
               <span class="badge badge--${esc(o.status)}">${esc(o.status)}</span>
+              <span class="badge badge--pay">${esc(PAY_LABELS[o.payment_method] || "UPI")}</span>
+              <span class="badge badge--pay-${esc(o.payment_status || "pending")}">${esc(PAY_STATUS_MAP[o.payment_status] || "Awaiting payment")}</span>
               <time>${esc(formatDate(o.created_at))}</time>
             </div>
             <div class="order__code">
@@ -118,6 +161,7 @@
             <div class="order__block order__customer">
               <h3>Customer</h3>
               <b>${esc(o.customer_name)}</b>
+              ${o.customer_email ? `<p>${esc(o.customer_email)}</p>` : ""}
               <p>${esc(o.customer_phone)}</p>
               <p>${esc(o.customer_address)}</p>
               <p>PIN: ${esc(o.customer_pin)}</p>
@@ -133,13 +177,23 @@
                 <span>Total</span>
                 <span>${o.total_amount !== null ? rupees(o.total_amount) : "Price on WhatsApp"}</span>
               </div>
+              ${o.utr ? `<p class="order__utr">UTR: <b>${esc(o.utr)}</b></p>` : ""}
+              ${o.current_location || o.courier || o.tracking_id ? `<p class="order__track-meta">${o.current_location ? `<b>${esc(o.current_location)}</b>` : ""}${o.courier ? ` · ${esc(o.courier)}` : ""}${o.tracking_id ? ` (${esc(o.tracking_id)})` : ""}</p>` : ""}
             </div>
             <div class="order__block order__controls">
               <h3>Manage</h3>
               <select data-field="status" aria-label="Order status for ${esc(o.order_code)}">
                 ${STATUSES.map(s => `<option value="${s}"${o.status === s ? " selected" : ""}>${s[0].toUpperCase() + s.slice(1)}</option>`).join("")}
               </select>
-              <textarea data-field="notes" placeholder="Internal notes (courier, tracking, payment…)">${esc(o.notes)}</textarea>
+              <select data-field="payment_status" aria-label="Payment status for ${esc(o.order_code)}">
+                ${PAY_STATUSES.map(([val, label]) => `<option value="${val}"${(o.payment_status || "pending") === val ? " selected" : ""}>Payment: ${label}</option>`).join("")}
+              </select>
+              <input type="text" data-field="current_location" placeholder="Current location (e.g. Rajkot Hub)" value="${esc(o.current_location || "")}">
+              <div class="order__track-row">
+                <input type="text" data-field="courier" placeholder="Courier" value="${esc(o.courier || "")}">
+                <input type="text" data-field="tracking_id" placeholder="Tracking ID" value="${esc(o.tracking_id || "")}">
+              </div>
+              <textarea data-field="notes" placeholder="Internal notes (courier, payment…)">${esc(o.notes)}</textarea>
               ${canRestore ? `<label class="restore-check" data-restore-wrap hidden><input type="checkbox" data-field="restore"> Restore bottle stock on cancel</label>` : ""}
               <div class="order__btns">
                 <button type="button" class="btn btn--ink btn--sm" data-save-order="${o.id}">Save</button>
@@ -226,9 +280,17 @@
     renderInventory();
   }
 
+  async function loadCustomers() {
+    const params = new URLSearchParams();
+    if (state.customerQuery.trim()) params.set("q", state.customerQuery.trim());
+    const res = await api(`/api/admin/customers?${params.toString()}`);
+    state.customers = res.customers || [];
+    renderCustomers();
+  }
+
   async function refreshAll() {
     try {
-      await Promise.all([loadOverview(), loadOrders(), loadInventory()]);
+      await Promise.all([loadOverview(), loadOrders(), loadCustomers(), loadInventory()]);
     } catch (err) {
       if (err.status === 401) { showAuth("Your session expired. Please sign in again."); return; }
       toast(err.message, true);
@@ -286,16 +348,38 @@
 
   function switchTab(tab) {
     state.tab = tab;
-    const isOrders = tab === "orders";
-    $("#tab-orders").classList.toggle("is-active", isOrders);
-    $("#tab-orders").setAttribute("aria-selected", String(isOrders));
-    $("#tab-inventory").classList.toggle("is-active", !isOrders);
-    $("#tab-inventory").setAttribute("aria-selected", String(!isOrders));
-    $("#panel-orders").hidden = !isOrders;
-    $("#panel-inventory").hidden = isOrders;
+    const map = { orders: ["tab-orders", "panel-orders"], customers: ["tab-customers", "panel-customers"], inventory: ["tab-inventory", "panel-inventory"] };
+    for (const [k, [tid, pid]] of Object.entries(map)) {
+      const on = k === tab;
+      $("#" + tid).classList.toggle("is-active", on);
+      $("#" + tid).setAttribute("aria-selected", String(on));
+      $("#" + pid).hidden = !on;
+    }
   }
   $("#tab-orders").addEventListener("click", () => switchTab("orders"));
+  $("#tab-customers").addEventListener("click", () => switchTab("customers"));
   $("#tab-inventory").addEventListener("click", () => switchTab("inventory"));
+
+  $("#kpis").addEventListener("click", async e => {
+    const card = e.target.closest("[data-jump-tab]");
+    if (!card) return;
+    const targetTab = card.dataset.jumpTab;
+    switchTab(targetTab);
+    if (card.dataset.jumpStatus) {
+      state.status = card.dataset.jumpStatus;
+      $$("[data-status]", $("#status-pills")).forEach(b => b.classList.toggle("is-active", b.dataset.status === state.status));
+      try { await loadOrders(); } catch (err) { toast(err.message, true); }
+    }
+    const panel = $("#panel-" + targetTab);
+    panel?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  let custSearchTimer = null;
+  $("#customer-search").addEventListener("input", e => {
+    state.customerQuery = e.target.value;
+    clearTimeout(custSearchTimer);
+    custSearchTimer = setTimeout(() => { loadCustomers().catch(err => toast(err.message, true)); }, 260);
+  });
 
   $("#status-pills").addEventListener("click", async e => {
     const btn = e.target.closest("[data-status]");
@@ -326,13 +410,17 @@
       const card = saveBtn.closest("[data-order-id]");
       const id = saveBtn.dataset.saveOrder;
       const status = $("[data-field='status']", card).value;
+      const payment_status = $("[data-field='payment_status']", card).value;
+      const current_location = $("[data-field='current_location']", card).value;
+      const courier = $("[data-field='courier']", card).value;
+      const tracking_id = $("[data-field='tracking_id']", card).value;
       const notes = $("[data-field='notes']", card).value;
       const restore = $("[data-field='restore']", card)?.checked === true;
       saveBtn.disabled = true;
       try {
         await api(`/api/admin/orders/${id}`, {
           method: "PATCH",
-          body: JSON.stringify({ status, notes, restore_stock: restore })
+          body: JSON.stringify({ status, payment_status, current_location, courier, tracking_id, notes, restore_stock: restore })
         });
         await Promise.all([loadOverview(), loadOrders(), restore ? loadInventory() : Promise.resolve()]);
         toast(restore && status === "cancelled" ? "Order cancelled and stock restored" : "Order updated");
@@ -398,6 +486,16 @@
 
   /* ---------- Boot ---------- */
   (async () => {
+    // If opened via VS Code Live Server (port 5500), redirect automatically to the running Wrangler Worker backend.
+    if ((location.hostname === "127.0.0.1" || location.hostname === "localhost") && location.port === "5500") {
+      try {
+        await fetch("http://127.0.0.1:8787/api/catalog", { mode: "no-cors", cache: "no-store" });
+        location.replace(`http://127.0.0.1:8787${location.pathname}${location.search}${location.hash}`);
+        return;
+      } catch {
+        // Local Wrangler server is not running; fall through to standard error handling.
+      }
+    }
     try {
       const me = await api("/api/admin/me");
       await showDash(me.email);

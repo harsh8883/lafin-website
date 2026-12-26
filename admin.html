@@ -66,7 +66,7 @@
       </a>
       <div class="topbar__actions">
         <span class="topbar__user" id="admin-email"></span>
-        <a class="btn btn--line btn--sm" href="index.html" target="_blank" rel="noopener">View store</a>
+        <a class="btn btn--line btn--sm" href="index.html" target="_blank" rel="noopener">View store ↗</a>
         <button class="btn btn--line btn--sm" type="button" id="refresh-btn">Refresh</button>
         <button class="btn btn--ink btn--sm" type="button" id="logout-btn">Sign out</button>
       </div>
@@ -75,15 +75,17 @@
 
   <main class="shell">
     <section class="kpis" aria-label="Store overview" id="kpis">
-      <article class="kpi"><span>Total orders</span><b id="kpi-orders">—</b></article>
-      <article class="kpi kpi--warn"><span>Pending orders</span><b id="kpi-pending">—</b></article>
-      <article class="kpi"><span>Revenue</span><b id="kpi-revenue">—</b></article>
-      <article class="kpi"><span>Bottles in stock</span><b id="kpi-stock">—</b></article>
-      <article class="kpi kpi--alert"><span>Low / out of stock</span><b id="kpi-alerts">—</b></article>
+      <button type="button" class="kpi" data-jump-tab="orders"><span>Total orders</span><b id="kpi-orders">—</b></button>
+      <button type="button" class="kpi kpi--warn" data-jump-tab="orders" data-jump-status="pending"><span>Pending orders</span><b id="kpi-pending">—</b></button>
+      <button type="button" class="kpi" data-jump-tab="orders"><span>Revenue</span><b id="kpi-revenue">—</b></button>
+      <button type="button" class="kpi" data-jump-tab="customers"><span>Customers</span><b id="kpi-customers">—</b></button>
+      <button type="button" class="kpi" data-jump-tab="inventory"><span>Bottles in stock</span><b id="kpi-stock">—</b></button>
+      <button type="button" class="kpi kpi--alert" data-jump-tab="inventory"><span>Low / out of stock</span><b id="kpi-alerts">—</b></button>
     </section>
 
     <div class="tabs" role="tablist" aria-label="Admin sections">
       <button class="tab is-active" type="button" role="tab" id="tab-orders" aria-selected="true" aria-controls="panel-orders">Orders</button>
+      <button class="tab" type="button" role="tab" id="tab-customers" aria-selected="false" aria-controls="panel-customers">Customers</button>
       <button class="tab" type="button" role="tab" id="tab-inventory" aria-selected="false" aria-controls="panel-inventory">Inventory &amp; Prices</button>
     </div>
 
@@ -101,6 +103,18 @@
         <input type="search" class="search" id="order-search" placeholder="Search order code, name, phone, PIN…">
       </div>
       <div id="orders-list" class="orders"></div>
+    </section>
+
+    <!-- Customers panel -->
+    <section id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" hidden>
+      <div class="toolbar">
+        <div>
+          <h2 style="font-size:1.75rem">Registered customers</h2>
+          <p style="color:var(--ink-soft);margin-top:4px">Accounts created before placing an order. Passwords are stored securely as hashes.</p>
+        </div>
+        <input type="search" class="search" id="customer-search" placeholder="Search name, email, phone…">
+      </div>
+      <div id="customers-list" class="cust-grid"></div>
     </section>
 
     <!-- Inventory panel -->

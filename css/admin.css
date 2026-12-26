@@ -99,6 +99,7 @@ button { cursor: pointer; }
 /* Topbar */
 .topbar {
   position: sticky; top: 0; z-index: 20;
+  padding-top: env(safe-area-inset-top);
   background: rgb(248 242 231 / .88);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
@@ -118,12 +119,14 @@ button { cursor: pointer; }
 .shell { width: min(1240px, 100% - 32px); margin: 26px auto 72px; display: grid; gap: 22px; }
 
 /* KPIs */
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .kpi {
-  padding: 18px 20px; border-radius: 18px; background: var(--card);
+  padding: 18px 20px; border: 0; border-radius: 18px; background: var(--card); text-align: left;
   box-shadow: inset 0 0 0 1px var(--line), 0 10px 26px -20px rgb(43 15 8 / .4);
-  display: grid; gap: 6px;
+  display: grid; gap: 6px; transition: transform .2s var(--ease), box-shadow .2s;
 }
+.kpi:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px rgb(178 122 29 / .5), 0 14px 30px -18px rgb(43 15 8 / .45); }
+.kpi:active { transform: scale(.98); }
 .kpi span { font-size: .88rem; color: var(--ink-soft); font-weight: 600; }
 .kpi b { font: 600 1.85rem/1.05 var(--title); }
 .kpi--warn b { color: var(--warn); }
@@ -176,6 +179,14 @@ button { cursor: pointer; }
 .badge--shipped { background: #ede7fa; color: #4b238c; }
 .badge--delivered { background: var(--ok-bg); color: var(--ok); }
 .badge--cancelled { background: var(--err-bg); color: var(--err); }
+.badge--pay { background: #f2ebe0; color: var(--ink); box-shadow: inset 0 0 0 1px rgb(178 122 29 / .35); }
+.badge--pay-pending { background: var(--warn-bg); color: var(--warn); }
+.badge--pay-submitted { background: var(--info-bg); color: var(--info); }
+.badge--pay-paid { background: var(--ok-bg); color: var(--ok); }
+.order__utr { margin-top: 8px; font-size: .86rem; color: var(--ink-soft); }
+.order__track-meta { margin-top: 4px; font-size: .86rem; color: var(--ink-soft); }
+.order__track-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.order__controls input { width: 100%; padding: 7px 10px; border: 1px solid rgb(43 15 8 / .2); border-radius: 10px; background: #fff; font-size: .9rem; }
 .order__grid { display: grid; grid-template-columns: 1.1fr 1.2fr .9fr; gap: 16px; align-items: start; }
 .order__block h3 { font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; font-family: var(--text); font-weight: 700; }
 .order__customer b { display: block; font-size: 1.05rem; }
@@ -230,6 +241,19 @@ button { cursor: pointer; }
 .switch { display: inline-flex; align-items: center; gap: 8px; font-size: .92rem; font-weight: 650; cursor: pointer; }
 .switch input { width: 18px; height: 18px; accent-color: var(--ink); }
 
+/* Customers */
+.cust-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.cust-card {
+  background: var(--card); border-radius: 20px; padding: 18px 20px;
+  box-shadow: inset 0 0 0 1px var(--line), 0 14px 30px -24px rgb(43 15 8 / .45);
+  display: grid; gap: 12px;
+}
+.cust-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.cust-card__top h3 { font-size: 1.35rem; }
+.cust-card__top p { color: var(--ink-soft); font-size: .92rem; margin-top: 2px; word-break: break-all; }
+.cust-card__meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: .9rem; color: var(--ink-soft); }
+.cust-card__meta b { color: var(--ink); }
+
 /* Toast */
 .toast {
   position: fixed; z-index: 60; left: 50%; bottom: 20px; translate: -50% 0;
@@ -245,7 +269,7 @@ button { cursor: pointer; }
   .order__controls { grid-column: 1 / -1; }
 }
 @media (max-width: 780px) {
-  .inv-grid { grid-template-columns: 1fr; }
+  .inv-grid, .cust-grid { grid-template-columns: 1fr; }
   .topbar__user { display: none; }
 }
 @media (max-width: 600px) {
@@ -253,4 +277,5 @@ button { cursor: pointer; }
   .order__grid { grid-template-columns: 1fr; }
   .inv-fields { grid-template-columns: 1fr 1fr; }
   .inv-fields .inv-field:last-child { grid-column: 1 / -1; }
+  .field input, .search, .order__controls select, .order__controls input, .order__controls textarea, .inv-field input { font-size: 16px; }
 }
