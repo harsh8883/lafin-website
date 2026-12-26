@@ -455,7 +455,7 @@ void main(){
       let w = 1, h = 1;
       if (V > A) h = A / V; else w = V / A;
       let x = (1 - w) / 2, y = (1 - h) / 2;
-      if (this.tall) { y = (1 - h) * 0.12; if (s.kind !== "scene") x = clamp(0.517 - w / 2, 0, 1 - w); }
+      if (this.tall) { y = (1 - h) * (s.kind === "scene" ? 0.22 : 0.14); if (s.kind !== "scene") x = clamp(0.517 - w / 2, 0, 1 - w); }
       else if (s.kind === "scene") x = clamp(Math.max(x, 0.83 - w), 0, 1 - w);
       else x = clamp(0.522 - w / 2, 0, 1 - w);
       if (!this.tall && h < 1) y = (1 - h) * 0.42;
@@ -563,7 +563,7 @@ void main(){
       if (this.box) {
         const half = t < 0.5 ? A : B, ca = half.colour, drop = still.matches ? 0 : 1 - Math.abs(t * 2 - 1);
         const level = 0.925 - 0.80 * smooth(0, 1, drop);
-        const wall = this.tall ? 9 : 12, rad = this.tall ? 26 : 30;
+        const wall = this.tall ? 7 : 12, rad = this.tall ? 26 : 30;
         gl.uniform4f(u.uSlab, this.box.x * this.px, this.box.y * this.px, this.box.w * this.px, this.box.h * this.px);
         gl.uniform1f(u.uRad, rad * this.px); gl.uniform1f(u.uWall, wall * this.px);
         gl.uniform3fv(u.uJuice, rgb(ca.juice)); gl.uniform3fv(u.uLit, rgb(ca.lit));
