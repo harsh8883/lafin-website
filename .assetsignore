@@ -1,0 +1,14 @@
+.git
+.github
+.gitignore
+.dev.vars
+.dev.vars.example
+.wrangler
+.assetsignore
+wrangler.jsonc
+worker
+migrations
+scripts
+node_modules
+ADMIN-SETUP.md
+README.md

@@ -1,0 +1,20 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "lafin-website",
+	"main": "worker/index.js",
+	"compatibility_date": "2025-05-01",
+	"assets": {
+		"directory": ".",
+		"binding": "ASSETS",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "lafin-db",
+			"database_id": "ad608a05-088c-4914-9e63-8c038e7d96e9"
+		}
+	]
+}

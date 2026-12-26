@@ -349,6 +349,23 @@ dialog::backdrop { background: rgb(28 9 4 / .42); -webkit-backdrop-filter: blur(
 .size-opt:hover .size-opt__cta { background: #5a2110; }
 .picker__qty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid rgb(43 15 8 / .12); font-weight: 600; }
 .picker__qty .qty { height: 46px; background: rgb(255 255 255 / .65); box-shadow: inset 0 0 0 1px rgb(43 15 8 / .16); }
+.size-opt[disabled] { opacity: .55; cursor: not-allowed; transform: none !important; }
+.size-opt__stock { font-size: .82rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.size-opt__stock--low { background: #fff2d6; color: #8a5600; }
+.size-opt__stock--out { background: #fce8e8; color: #8e1f1f; }
+
+/* Bag checkout form */
+.checkout { display: grid; gap: 8px; }
+.checkout__row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.checkout input {
+  width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid rgb(43 15 8 / .22);
+  border-radius: 10px; background: rgb(255 255 255 / .88); color: var(--ink); font-size: .95rem;
+}
+.checkout input:focus { border-color: var(--gold); outline: none; box-shadow: 0 0 0 3px rgb(178 122 29 / .16); }
+.checkout__err { padding: 9px 12px; border-radius: 10px; background: #fce8e8; color: #8e1f1f; font-size: .9rem; font-weight: 600; }
+.order-done { padding: 14px; border-radius: 16px; background: #e5f5ec; color: #1b6a48; display: grid; gap: 8px; margin-bottom: 14px; }
+.order-done strong { font-size: 1.08rem; }
+.order-done p { color: #1b6a48; font-size: .94rem; }
 
 /* Perfume page */
 .stage--one { height: auto; }

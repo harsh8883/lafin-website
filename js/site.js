@@ -41,6 +41,13 @@
   const unitVal = (field, size) => field && typeof field === "object" ? (field[size] ?? null) : (size === 50 ? (field ?? null) : null);
   const unitPrice = (p, size) => unitVal(p.price, size) ?? unitVal(S.price, size);
   const unitMrp = (p, size) => unitVal(p.mrp, size) ?? unitVal(S.mrp, size);
+  const liveStock = new Map(); // key "id::size" -> { stock, in_stock }
+  const sizeState = (p, size) => {
+    const live = liveStock.get(`${p.id}::${size}`);
+    if (!live) return { inStock: !!p.inStock, stock: null };
+    return { inStock: live.in_stock && live.stock > 0, stock: live.stock };
+  };
+  const anySizeInStock = p => sizes.some(s => sizeState(p, s).inStock);
   const pricedSizes = p => sizes.map(s => unitPrice(p, s)).filter(v => v != null && Number(v) > 0).map(Number);
   const bagKey = (id, size) => `${id}::${size}`;
   const parseKey = key => {
@@ -57,7 +64,10 @@
     const mrpVal = lo === hi ? unitMrp(p, oneSize) : null;
     return `<p class="price"><b>${mrpVal ? `<s><span class="vh">MRP </span>${rupees(mrpVal)}</s>` : ""}${label}</b><span>${sizesText}</span></p>`;
   };
-  const addButton = (p, cls) => `<button class="btn ${cls}" type="button" data-add="${p.id}" ${p.inStock ? "" : "disabled"}>${p.inStock ? "Add to bag" : "Sold out"}</button>`;
+  const addButton = (p, cls) => {
+    const avail = anySizeInStock(p);
+    return `<button class="btn ${cls}" type="button" data-add="${p.id}" ${avail ? "" : "disabled"}>${avail ? "Add to bag" : "Sold out"}</button>`;
+  };
   const stepper = (n, name, attr) => `<div class="qty" role="group" aria-label="Quantity of ${esc(name)}" ${attr}><button type="button" data-step="-1" aria-label="One less">−</button><output aria-live="polite">${n}</output><button type="button" data-step="1" aria-label="One more">+</button></div>`;
 
   /* ---------- Bag ---------- */
@@ -87,16 +97,28 @@
     drawBag();
   };
 
-  function order() {
+  function order(extra = {}) {
     const rows = Object.entries(bag).map(([k, n]) => {
       const { id, size } = parseKey(k), p = find(id), pr = unitPrice(p, size);
       return `- ${p.name}, ${size} ml x ${n}${pr ? ` (${rupees(pr * n)})` : ""}`;
     });
     const priced = Object.keys(bag).every(k => { const { id, size } = parseKey(k); return !!unitPrice(find(id), size); });
     const total = Object.entries(bag).reduce((a, [k, n]) => { const { id, size } = parseKey(k); return a + (unitPrice(find(id), size) || 0) * n; }, 0);
-    const text = ["Hello LA FIN, I would like to order:", ...rows, priced ? `Total: ${rupees(total)}` : "Please tell me the price and delivery time.", "", "My name:", "Delivery address with PIN code:"].join("\n");
-    return { text, priced, total };
+    const lines = [
+      extra.code ? `Hello LA FIN, I placed order ${extra.code}:` : "Hello LA FIN, I would like to order:",
+      ...rows,
+      priced ? `Total: ${rupees(total)}` : "Please tell me the price and delivery time.",
+      "",
+      `My name: ${extra.name || ""}`,
+      extra.phone ? `Phone: ${extra.phone}` : null,
+      `Delivery address with PIN code: ${extra.address ? `${extra.address}${extra.pin ? `, PIN ${extra.pin}` : ""}` : ""}`,
+      extra.notes ? `Note: ${extra.notes}` : null
+    ].filter(v => v !== null);
+    return { text: lines.join("\n"), priced, total };
   }
+  const draft = { name: "", phone: "", address: "", pin: "", notes: "" };
+  let lastOrder = null;
+  let backendOnline = location.protocol !== "file:";
 
   const dialogs = document.createElement("div");
   dialogs.innerHTML = `
@@ -146,15 +168,19 @@
         <p class="picker__label">Choose a size to add to your bag</p>
         <div class="size-grid" role="group" aria-label="Choose bottle size for ${esc(p.name)}">
           ${sizes.map(s => {
-            const pr = unitPrice(p, s), mrp = unitMrp(p, s);
+            const pr = unitPrice(p, s), mrp = unitMrp(p, s), st = sizeState(p, s);
             const priceHtml = pr
               ? `<span class="size-opt__price">${mrp ? `<s><span class="vh">MRP </span>${rupees(mrp)}</s>` : ""}${rupees(pr)}</span>`
               : `<span class="size-opt__price size-opt__price--soft">Price on WhatsApp</span>`;
-            return `<button class="size-opt" type="button" data-size="${s}" data-for="${esc(p.id)}">
+            const stockNote = !st.inStock
+              ? `<span class="size-opt__stock size-opt__stock--out">Sold out</span>`
+              : (st.stock !== null && st.stock <= 5 ? `<span class="size-opt__stock size-opt__stock--low">Only ${st.stock} left</span>` : "");
+            return `<button class="size-opt" type="button" data-size="${s}" data-for="${esc(p.id)}" ${st.inStock ? "" : "disabled"}>
               ${sizeBottleImg(p, s)}
               <b>${s}&nbsp;ml</b>
               ${priceHtml}
-              <span class="size-opt__cta">Add</span>
+              ${stockNote}
+              <span class="size-opt__cta">${st.inStock ? "Add" : "Sold out"}</span>
             </button>`;
           }).join("")}
         </div>
@@ -174,7 +200,10 @@
     $$("[data-openbag]").forEach(b => b.setAttribute("aria-label", `Open bag, ${n} ${n === 1 ? "perfume" : "perfumes"}`));
     const box = $("[data-bag]"), foot = $("[data-bagfoot]");
     if (!n) {
-      box.innerHTML = `<p>Nothing here yet. Pick one to start.</p><div class="pick">${list.filter(p => p.inStock).map(p => `<button type="button" data-add="${p.id}" style="${vars(p)}"><span class="line__pic"><img src="${pic(p, "-s")}" alt="" width="200" height="345"></span><span><b>${esc(p.name)}</b><span>${esc(p.when)}</span></span><span>Add</span></button>`).join("")}</div>`;
+      const done = lastOrder
+        ? `<div class="order-done" role="status"><strong>Order saved: ${esc(lastOrder.code)}</strong><p>Open WhatsApp to confirm delivery and payment.</p><a class="btn btn--ink btn--wide" href="${lastOrder.waUrl}" target="_blank" rel="noopener">${use("i-wa")}Open WhatsApp</a></div>`
+        : "";
+      box.innerHTML = `${done}<p>${lastOrder ? "Add more perfumes anytime." : "Nothing here yet. Pick one to start."}</p><div class="pick">${list.filter(p => anySizeInStock(p)).map(p => `<button type="button" data-add="${p.id}" style="${vars(p)}"><span class="line__pic"><img src="${pic(p, "-s")}" alt="" width="200" height="345"></span><span><b>${esc(p.name)}</b><span>${esc(p.when)}</span></span><span>Add</span></button>`).join("")}</div>`;
       foot.hidden = true; return;
     }
     box.innerHTML = Object.entries(bag).map(([k, q]) => {
@@ -183,7 +212,22 @@
     }).join("");
     const o = order();
     foot.hidden = false;
-    foot.innerHTML = `${o.priced ? `<div class="total"><span>Total</span><span>${rupees(o.total)}</span></div>` : ""}<a class="btn btn--ink btn--wide" href="${wa(o.text)}" target="_blank" rel="noopener">${use("i-wa")}Order on WhatsApp</a><p>${o.priced ? "Your list opens in WhatsApp. Delivery and payment are settled in the chat." : "Your list opens in WhatsApp. We reply with the price, delivery and payment."}</p>`;
+    foot.innerHTML = `
+      ${o.priced ? `<div class="total"><span>Total</span><span>${rupees(o.total)}</span></div>` : ""}
+      <form class="checkout" id="checkout-form" novalidate>
+        <div class="checkout__err" data-checkout-err role="alert" hidden></div>
+        <div class="checkout__row">
+          <input type="text" name="name" placeholder="Your name" autocomplete="name" value="${esc(draft.name)}" required>
+          <input type="tel" name="phone" placeholder="Phone / WhatsApp" autocomplete="tel" value="${esc(draft.phone)}" required>
+        </div>
+        <input type="text" name="address" placeholder="Delivery address" autocomplete="street-address" value="${esc(draft.address)}" required>
+        <div class="checkout__row">
+          <input type="text" name="pin" placeholder="PIN code" inputmode="numeric" autocomplete="postal-code" value="${esc(draft.pin)}" required>
+          <input type="text" name="notes" placeholder="Note (optional)" value="${esc(draft.notes)}">
+        </div>
+        <button class="btn btn--ink btn--wide" type="submit" data-submit-order>${use("i-wa")}Place order &amp; open WhatsApp</button>
+      </form>
+      <p>${o.priced ? "Your order is saved and opens in WhatsApp to confirm delivery and payment." : "Your order is saved and opens in WhatsApp. We reply with the price, delivery and payment."}</p>`;
   }
 
   /* ---------- Top bar ---------- */
@@ -396,6 +440,58 @@
     G?.lens(bb, { radius: 22, rim: 18, power: 20, blur: 9 });
   }
 
+  /* ---------- Live inventory sync ---------- */
+  function refreshPricesAndButtons() {
+    $$("[data-add]").forEach(btn => {
+      const p = find(btn.dataset.add);
+      if (!p) return;
+      const avail = anySizeInStock(p);
+      btn.disabled = !avail;
+      btn.textContent = avail ? "Add to bag" : "Sold out";
+    });
+    $$(".card[data-id]").forEach(c => {
+      const p = find(c.dataset.id), slot = $(".price", c);
+      if (p && slot) slot.outerHTML = price(p);
+    });
+    $$("[data-cabinet] li").forEach(li => {
+      const btn = $("[data-add]", li), p = btn && find(btn.dataset.add);
+      if (!p) return;
+      const tag = $(".tag", li), oldPrice = $(".price", tag);
+      if (pricedSizes(p).length && oldPrice) oldPrice.outerHTML = price(p);
+    });
+    const bb = $(".buybar");
+    if (bb && document.body.dataset.id) {
+      const p = find(document.body.dataset.id), sp = $(":scope > div:first-child span", bb);
+      if (p && sp) {
+        const vals = pricedSizes(p);
+        sp.textContent = !vals.length ? sizesText : (Math.min(...vals) === Math.max(...vals) ? `${rupees(vals[0])}, ${sizesText}` : `From ${rupees(Math.min(...vals))} · ${sizesText}`);
+      }
+    }
+    drawBag();
+  }
+
+  async function syncCatalog() {
+    if (location.protocol === "file:") return;
+    try {
+      const res = await fetch("/api/catalog", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.items) || !data.items.length) return;
+      backendOnline = true;
+      for (const row of data.items) {
+        const p = find(row.perfume_id);
+        if (!p) continue;
+        if (!p.price || typeof p.price !== "object") p.price = {};
+        if (!p.mrp || typeof p.mrp !== "object") p.mrp = {};
+        p.price[row.size_ml] = row.price;
+        p.mrp[row.size_ml] = row.mrp;
+        liveStock.set(`${row.perfume_id}::${row.size_ml}`, { stock: Number(row.stock), in_stock: !!row.in_stock });
+      }
+      list.forEach(p => { p.inStock = anySizeInStock(p); });
+      refreshPricesAndButtons();
+    } catch { /* Graceful fallback to store.js when offline or static-only */ }
+  }
+
   /* ---------- Start ---------- */
   if (home) {
     cabinet($("[data-cabinet]"), list);
@@ -405,6 +501,76 @@
   mainStage($(".stage"));
   $$("[data-wa]").forEach(a => { a.href = wa(hello); a.target = "_blank"; a.rel = "noopener"; });
   drawBag(); toneBar();
+  syncCatalog();
+
+  bagBox.addEventListener("input", e => {
+    const inp = e.target;
+    if (inp.name && inp.name in draft) draft[inp.name] = inp.value;
+  });
+
+  bagBox.addEventListener("submit", async e => {
+    const form = e.target.closest("#checkout-form");
+    if (!form) return;
+    e.preventDefault();
+    const errBox = $("[data-checkout-err]", form);
+    const btn = $("[data-submit-order]", form);
+    errBox.hidden = true;
+
+    const name = draft.name.trim();
+    const phone = draft.phone.trim();
+    const address = draft.address.trim();
+    const pin = draft.pin.trim();
+    const notes = draft.notes.trim();
+
+    if (name.length < 2) { errBox.textContent = "Please enter your name."; errBox.hidden = false; return; }
+    if (phone.replace(/\D/g, "").length < 8) { errBox.textContent = "Please enter a valid phone number."; errBox.hidden = false; return; }
+    if (address.length < 6) { errBox.textContent = "Please enter your delivery address."; errBox.hidden = false; return; }
+    if (pin.replace(/\D/g, "").length < 4) { errBox.textContent = "Please enter a valid PIN code."; errBox.hidden = false; return; }
+
+    const items = Object.entries(bag).map(([k, qty]) => {
+      const { id, size } = parseKey(k);
+      return { id, size, qty };
+    });
+
+    btn.disabled = true;
+    const origText = btn.innerHTML;
+    btn.textContent = "Saving order…";
+
+    let savedCode = "";
+    if (backendOnline) {
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, phone, address, pin, notes, items })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 400 || res.status === 409) {
+            errBox.textContent = data.error || "Could not place order. Please check your bag.";
+            errBox.hidden = false;
+            btn.disabled = false;
+            btn.innerHTML = origText;
+            return;
+          }
+          // If backend isn't deployed yet (404/503), still allow ordering via WhatsApp.
+        } else if (data.ok && data.order) {
+          savedCode = data.order.order_code;
+        }
+      } catch {
+        // Network error or static preview: fall through to WhatsApp
+      }
+    }
+
+    const msg = order({ code: savedCode, name, phone, address, pin, notes }).text;
+    const waUrl = wa(msg);
+    lastOrder = { code: savedCode || "WhatsApp draft", waUrl };
+    bag = {};
+    saveBag();
+    drawBag();
+    if (savedCode) syncCatalog();
+    window.open(waUrl, "_blank", "noopener");
+  });
 
   document.addEventListener("click", e => {
     const t = e.target.closest("button, a, dialog"); if (!t) return;
@@ -415,6 +581,7 @@
     else if ("close" in d) t.closest("dialog").close();
     else if (d.go) window.lafinGo?.(+d.go);
     else if (d.add) {
+      lastOrder = null;
       const pick = t.parentElement.querySelector("[data-pick] output"), n = pick ? +pick.textContent : 1;
       openSizePicker(d.add, n, t);
     }

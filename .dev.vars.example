@@ -1,0 +1,10 @@
+# Copy this file to .dev.vars for local testing ONLY.
+# Never commit .dev.vars to GitHub!
+# For production on Cloudflare, set these with:
+#   npx wrangler secret put ADMIN_EMAIL
+#   npx wrangler secret put ADMIN_PASSWORD_HASH
+#   npx wrangler secret put SESSION_SECRET
+
+ADMIN_EMAIL=you@example.com
+ADMIN_PASSWORD_HASH=pbkdf2$100000$REPLACE_SALT$REPLACE_HASH
+SESSION_SECRET=REPLACE_WITH_RANDOM_HEX
