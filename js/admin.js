@@ -219,7 +219,7 @@
     }
     box.innerHTML = state.inventory.map(item => {
       const pal = PALETTES[item.perfume_id] || { lit: "#fff6e6", juice: "#eadcc6" };
-      const img = item.size_ml === 20 ? "img/bottle-20ml.png" : `img/bottle-${item.image}-s.webp`;
+      const img = item.size_ml === 20 ? `img/bottle-${item.image}-20.png` : `img/bottle-${item.image}-s.webp`;
       const key = `${item.perfume_id}::${item.size_ml}`;
       return `
         <article class="inv-card" data-inv-key="${esc(key)}" data-id="${esc(item.perfume_id)}" data-size="${item.size_ml}" style="--lit:${pal.lit};--juice:${pal.juice}">

@@ -13,7 +13,7 @@
   const rupees = n => "₹" + Number(n).toLocaleString("en-IN");
   const vars = p => `--juice:${p.colour.juice};--lit:${p.colour.lit};--deep:${p.colour.deep}`;
   const pic = (p, size = "") => `img/bottle-${p.image}${size}.webp`;
-  const picForSize = (p, size, suffix = "-s") => size === 20 ? (p.image20 || "img/bottle-20ml.png") : pic(p, suffix);
+  const picForSize = (p, size, suffix = "-s") => size === 20 ? (p.image20 || `img/bottle-${p.image}-20.png`) : pic(p, suffix);
   const wa = text => `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(text)}`;
   const hello = "Hello LA FIN, I have a question about your perfumes.";
   const use = (id, cls = "i") => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;

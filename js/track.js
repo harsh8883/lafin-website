@@ -53,7 +53,7 @@
 
     const itemsHtml = (o.items || []).map(it => {
       const meta = PERFUME_META[it.id] || { img: "aura", lit: "#fff6e6", juice: "#eadcc6" };
-      const img = Number(it.size) === 20 ? "img/bottle-20ml.png" : `img/bottle-${meta.img}-s.webp`;
+      const img = Number(it.size) === 20 ? `img/bottle-${meta.img}-20.png` : `img/bottle-${meta.img}-s.webp`;
       return `<div class="item" style="--lit:${meta.lit};--juice:${meta.juice}">
         <div class="item__pic"><img src="${img}" alt="" width="54" height="64"></div>
         <div><h3>${esc(it.name)}</h3><p>${esc(it.size)} ml × ${esc(it.qty)}</p></div>
