@@ -253,6 +253,8 @@ button { cursor: pointer; }
 .cust-card__top p { color: var(--ink-soft); font-size: .92rem; margin-top: 2px; word-break: break-all; }
 .cust-card__meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: .9rem; color: var(--ink-soft); }
 .cust-card__meta b { color: var(--ink); }
+.cust-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.cust-card__foot .order__links { margin-top: 0; }
 
 /* Toast */
 .toast {

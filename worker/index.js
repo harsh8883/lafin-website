@@ -877,6 +877,19 @@ async function handleDeleteOrder(env, id) {
   return json({ ok: true });
 }
 
+async function handleDeleteCustomer(env, id) {
+  const customerId = Number(id);
+  if (!Number.isInteger(customerId) || customerId < 1) return badRequest("Invalid customer ID.");
+  const existing = await env.DB.prepare("SELECT id, email FROM customers WHERE id = ?").bind(customerId).first();
+  if (!existing) return json({ ok: false, error: "Customer not found." }, 404);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM customer_sessions WHERE customer_id = ?").bind(customerId),
+    env.DB.prepare("UPDATE orders SET customer_id = NULL WHERE customer_id = ?").bind(customerId),
+    env.DB.prepare("DELETE FROM customers WHERE id = ?").bind(customerId)
+  ]);
+  return json({ ok: true });
+}
+
 /* ---------- Main router ---------- */
 
 export default {
@@ -936,6 +949,11 @@ export default {
         if (orderMatch) {
           if (method === "PATCH") return await handleUpdateOrder(request, env, orderMatch[1]);
           if (method === "DELETE") return await handleDeleteOrder(env, orderMatch[1]);
+        }
+
+        const custMatch = path.match(/^\/api\/admin\/customers\/(\d+)$/);
+        if (custMatch && method === "DELETE") {
+          return await handleDeleteCustomer(env, custMatch[1]);
         }
       }
 

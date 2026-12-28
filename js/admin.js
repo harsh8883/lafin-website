@@ -121,9 +121,12 @@
             <span><b>Orders:</b> ${c.order_count}</span>
             <span><b>Total spent:</b> ${rupees(c.total_spent)}</span>
           </div>
-          <div class="order__links">
-            <a href="mailto:${esc(c.email)}">Email</a>
-            ${waPhone ? `<a href="tel:${esc(waPhone)}">Call</a><a href="https://wa.me/${esc(waPhone.length === 10 ? "91" + waPhone : waPhone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+          <div class="cust-card__foot">
+            <div class="order__links">
+              <a href="mailto:${esc(c.email)}">Email</a>
+              ${waPhone ? `<a href="tel:${esc(waPhone)}">Call</a><a href="https://wa.me/${esc(waPhone.length === 10 ? "91" + waPhone : waPhone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+            </div>
+            <button type="button" class="btn btn--danger btn--sm" data-del-customer="${c.id}" data-cust-email="${esc(c.email)}">Delete</button>
           </div>
         </article>`;
     }).join("");
@@ -379,6 +382,24 @@
     state.customerQuery = e.target.value;
     clearTimeout(custSearchTimer);
     custSearchTimer = setTimeout(() => { loadCustomers().catch(err => toast(err.message, true)); }, 260);
+  });
+
+  $("#customers-list").addEventListener("click", async e => {
+    const delBtn = e.target.closest("[data-del-customer]");
+    if (!delBtn) return;
+    const id = delBtn.dataset.delCustomer;
+    const email = delBtn.dataset.custEmail;
+    if (!confirm(`Permanently delete customer account ${email}? This signs them out and removes them from the database. Existing order history is kept.`)) return;
+    delBtn.disabled = true;
+    try {
+      await api(`/api/admin/customers/${id}`, { method: "DELETE" });
+      await Promise.all([loadOverview(), loadCustomers(), loadOrders()]);
+      toast(`Deleted ${email}`);
+    } catch (err) {
+      if (err.status === 401) showAuth("Session expired. Please sign in again.");
+      else toast(err.message, true);
+      delBtn.disabled = false;
+    }
   });
 
   $("#status-pills").addEventListener("click", async e => {
