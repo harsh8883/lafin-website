@@ -283,16 +283,23 @@
             <button type="button" role="tab" class="bag-auth__tab${isReg ? " is-active" : ""}" data-auth-mode="register" aria-selected="${isReg}">Create account</button>
             <button type="button" role="tab" class="bag-auth__tab${!isReg ? " is-active" : ""}" data-auth-mode="login" aria-selected="${!isReg}">Sign in</button>
           </div>
-          <p class="bag-auth__note">${isReg ? "Create your account first to place your order." : "Sign in to continue to delivery details."}</p>
+          <p class="bag-auth__note">${isReg ? "Create your account carefully with your Gmail, 10-digit mobile, and a strong password." : "Sign in to continue to delivery details."}</p>
           <form class="checkout" id="bag-auth-form" novalidate>
             <div class="checkout__err" data-auth-err role="alert" hidden></div>
             ${isReg ? `<input type="text" name="auth_name" placeholder="Full name" autocomplete="name" value="${esc(authDraft.name)}" required>` : ""}
-            <input type="email" name="auth_email" placeholder="Email address" autocomplete="email" value="${esc(authDraft.email)}" required>
+            <input type="email" name="auth_email" placeholder="${isReg ? "Gmail address (e.g. name@gmail.com)" : "Email address"}" autocomplete="email" value="${esc(authDraft.email)}" required>
+            ${isReg ? `<input type="tel" name="auth_phone" placeholder="10-digit mobile number" inputmode="numeric" maxlength="10" autocomplete="tel-national" value="${esc(authDraft.phone)}" required>` : ""}
             <div class="bag-pw">
-              <input type="password" name="auth_password" placeholder="${isReg ? "Create password (min 6 chars)" : "Password"}" autocomplete="${isReg ? "new-password" : "current-password"}" value="${esc(authDraft.password)}" required>
+              <input type="password" name="auth_password" placeholder="${isReg ? "Create strong password" : "Password"}" autocomplete="${isReg ? "new-password" : "current-password"}" value="${esc(authDraft.password)}" required>
               <button type="button" data-toggle-bag-pw aria-label="Show password">Show</button>
             </div>
-            ${isReg ? `<input type="tel" name="auth_phone" placeholder="Phone / WhatsApp (optional)" autocomplete="tel" value="${esc(authDraft.phone)}">` : ""}
+            ${isReg ? `<ul class="pw-rules" data-pw-rules aria-label="Password requirements">
+              <li data-rule="len" class="${authDraft.password.length >= 8 ? "is-ok" : ""}">8+ characters</li>
+              <li data-rule="up" class="${/[A-Z]/.test(authDraft.password) ? "is-ok" : ""}">Uppercase (A-Z)</li>
+              <li data-rule="low" class="${/[a-z]/.test(authDraft.password) ? "is-ok" : ""}">Lowercase (a-z)</li>
+              <li data-rule="num" class="${/\d/.test(authDraft.password) ? "is-ok" : ""}">Number (0-9)</li>
+              <li data-rule="sym" class="${/[^A-Za-z0-9\s]/.test(authDraft.password) ? "is-ok" : ""}">Symbol (!@#$%)</li>
+            </ul>` : ""}
             <button class="btn btn--ink btn--wide" type="submit" data-submit-auth>${isReg ? "Create account &amp; continue" : "Sign in &amp; continue"}</button>
           </form>
         </div>`;
@@ -633,8 +640,23 @@
     if (inp.name && inp.name in draft) draft[inp.name] = inp.value;
     else if (inp.name === "auth_name") authDraft.name = inp.value;
     else if (inp.name === "auth_email") authDraft.email = inp.value;
-    else if (inp.name === "auth_password") authDraft.password = inp.value;
-    else if (inp.name === "auth_phone") authDraft.phone = inp.value;
+    else if (inp.name === "auth_password") {
+      authDraft.password = inp.value;
+      const rules = $("[data-pw-rules]", bagBox);
+      if (rules) {
+        const v = inp.value;
+        $("[data-rule='len']", rules)?.classList.toggle("is-ok", v.length >= 8);
+        $("[data-rule='up']", rules)?.classList.toggle("is-ok", /[A-Z]/.test(v));
+        $("[data-rule='low']", rules)?.classList.toggle("is-ok", /[a-z]/.test(v));
+        $("[data-rule='num']", rules)?.classList.toggle("is-ok", /\d/.test(v));
+        $("[data-rule='sym']", rules)?.classList.toggle("is-ok", /[^A-Za-z0-9\s]/.test(v));
+      }
+    }
+    else if (inp.name === "auth_phone") {
+      const digits = inp.value.replace(/\D/g, "").slice(0, 10);
+      if (inp.value !== digits) inp.value = digits;
+      authDraft.phone = digits;
+    }
   });
 
   bagBox.addEventListener("click", async e => {
@@ -729,13 +751,32 @@
       errBox.hidden = true;
       const isReg = authDraft.mode !== "login";
       const name = authDraft.name.trim();
-      const email = authDraft.email.trim();
+      const email = authDraft.email.trim().toLowerCase();
       const password = authDraft.password;
-      const phone = authDraft.phone.trim();
+      const phone = authDraft.phone.replace(/\D/g, "");
 
-      if (isReg && name.length < 2) { errBox.textContent = "Please enter your full name."; errBox.hidden = false; return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { errBox.textContent = "Please enter a valid email address."; errBox.hidden = false; return; }
-      if (password.length < (isReg ? 6 : 1)) { errBox.textContent = isReg ? "Password must be at least 6 characters." : "Please enter your password."; errBox.hidden = false; return; }
+      if (isReg) {
+        if (name.length < 2) { errBox.textContent = "Please enter your full name."; errBox.hidden = false; return; }
+        const gmailLocal = email.endsWith("@gmail.com") ? email.slice(0, -10) : "";
+        if (!/^[a-z0-9](?:[a-z0-9._%+-]*[a-z0-9])?@gmail\.com$/.test(email) || gmailLocal.length < 3 || gmailLocal.includes("..")) {
+          errBox.textContent = "Please enter a valid Gmail address (e.g. yourname@gmail.com)."; errBox.hidden = false; return;
+        }
+        if (!/^\d{10}$/.test(phone)) {
+          errBox.textContent = "Please enter a valid 10-digit mobile number."; errBox.hidden = false; return;
+        }
+        const missing = [];
+        if (password.length < 8) missing.push("8+ characters");
+        if (!/[A-Z]/.test(password)) missing.push("an uppercase letter");
+        if (!/[a-z]/.test(password)) missing.push("a lowercase letter");
+        if (!/\d/.test(password)) missing.push("a number");
+        if (!/[^A-Za-z0-9\s]/.test(password)) missing.push("a special symbol");
+        if (missing.length) {
+          errBox.textContent = `Use a stronger password with ${missing.join(", ")}.`; errBox.hidden = false; return;
+        }
+      } else {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { errBox.textContent = "Please enter a valid email address."; errBox.hidden = false; return; }
+        if (!password) { errBox.textContent = "Please enter your password."; errBox.hidden = false; return; }
+      }
 
       btn.disabled = true;
       const orig = btn.innerHTML;

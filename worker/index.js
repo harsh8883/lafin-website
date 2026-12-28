@@ -297,13 +297,27 @@ async function handleCustomerRegister(request, env, url) {
 
   const name = cleanStr(body.name, 100);
   const email = cleanStr(body.email, 200).toLowerCase();
-  const phone = cleanStr(body.phone, 24).replace(/[^\d+\-\s()]/g, "");
+  const phone = String(body.phone ?? "").replace(/\D/g, "");
   const password = String(body.password ?? "");
 
-  if (name.length < 2) return badRequest("Please enter your name.");
-  if (!isValidEmail(email)) return badRequest("Please enter a valid email address.");
-  if (password.length < 6) return badRequest("Password must be at least 6 characters.");
+  if (name.length < 2) return badRequest("Please enter your full name.");
+  const gmailLocal = email.endsWith("@gmail.com") ? email.slice(0, -10) : "";
+  if (!/^[a-z0-9](?:[a-z0-9._%+-]*[a-z0-9])?@gmail\.com$/.test(email) || gmailLocal.length < 3 || gmailLocal.includes("..")) {
+    return badRequest("Please enter a valid Gmail address (e.g. yourname@gmail.com).");
+  }
+  if (!/^\d{10}$/.test(phone)) {
+    return badRequest("Please enter a valid 10-digit mobile number.");
+  }
   if (password.length > 128) return badRequest("Password is too long.");
+  const missing = [];
+  if (password.length < 8) missing.push("8+ characters");
+  if (!/[A-Z]/.test(password)) missing.push("an uppercase letter");
+  if (!/[a-z]/.test(password)) missing.push("a lowercase letter");
+  if (!/\d/.test(password)) missing.push("a number");
+  if (!/[^A-Za-z0-9\s]/.test(password)) missing.push("a special symbol");
+  if (missing.length) {
+    return badRequest(`Use a stronger password with ${missing.join(", ")}.`);
+  }
 
   const existing = await env.DB.prepare("SELECT id FROM customers WHERE email = ?").bind(email).first();
   if (existing) return json({ ok: false, error: "An account with this email already exists. Please sign in." }, 409);

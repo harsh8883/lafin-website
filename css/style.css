@@ -381,6 +381,14 @@ dialog::backdrop { background: rgb(28 9 4 / .42); -webkit-backdrop-filter: blur(
   font-size: .82rem; font-weight: 650; color: var(--ink-soft);
 }
 .bag-pw button:hover { background: rgb(43 15 8 / .08); }
+.pw-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.pw-rules li {
+  font-size: .76rem; font-weight: 650; padding: 3px 8px; border-radius: 999px;
+  background: rgb(43 15 8 / .07); color: var(--ink-soft); transition: background-color .2s, color .2s;
+}
+.pw-rules li::before { content: "○ "; font-size: .68rem; }
+.pw-rules li.is-ok { background: #e5f5ec; color: #1b6a48; }
+.pw-rules li.is-ok::before { content: "✓ "; }
 .bag-user {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 7px 12px; border-radius: 10px; background: rgb(255 255 255 / .65);
