@@ -59,8 +59,8 @@
     let data = {};
     try { data = await res.json(); } catch { data = {}; }
     if (!res.ok) {
-      const fallback = res.status === 405
-        ? `Wrong URL (${location.origin}) — this server does not run the backend API (HTTP 405). Open http://127.0.0.1:8787/admin.html instead.`
+      const fallback = res.status === 405 || res.status === 404
+        ? `Wrong URL (${location.origin}) — this server does not run the backend API (HTTP ${res.status}).`
         : `Request failed (${res.status})`;
       const err = new Error(data.error || fallback);
       err.status = res.status;
@@ -69,12 +69,21 @@
     return data;
   }
 
-  function showAuth(msg = "") {
+  const LIVE_ADMIN_URL = "https://lafin-website.dhamechaharsh1.workers.dev/admin";
+
+  function showAuth(msg = "", showLiveLink = false) {
     $("#boot").hidden = true;
     $("#dash-view").hidden = true;
     $("#auth-view").hidden = false;
     const errBox = $("#login-error");
-    if (msg) { errBox.textContent = msg; errBox.hidden = false; } else errBox.hidden = true;
+    if (msg) {
+      if (showLiveLink) {
+        errBox.innerHTML = `${esc(msg)} <a href="${LIVE_ADMIN_URL}" style="color:inherit;text-decoration:underline;font-weight:700">Open live Admin Panel →</a>`;
+      } else {
+        errBox.textContent = msg;
+      }
+      errBox.hidden = false;
+    } else errBox.hidden = true;
     $("#login-email").focus();
   }
 
@@ -647,9 +656,10 @@
       await showDash(me.email);
     } catch (err) {
       if (err.status === 401) showAuth();
+      else if (err.status === 404 || err.status === 405) showAuth(err.message, true);
       else showAuth(err.message.includes("Failed to fetch")
-        ? "Cannot reach /api/admin/me. Deploy with Cloudflare Workers + D1 (see ADMIN-SETUP.md) or run `npx wrangler dev`."
-        : err.message);
+        ? "Cannot reach /api/admin/me."
+        : err.message, err.message.includes("Failed to fetch"));
     }
   })();
 })();
