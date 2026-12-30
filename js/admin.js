@@ -28,8 +28,13 @@
     email: "",
     status: "all",
     query: "",
+    payStatus: "all",
+    payQuery: "",
     customerQuery: "",
     orders: [],
+    payments: [],
+    paymentEvents: [],
+    paymentSummary: null,
     customers: [],
     inventory: [],
     tab: "orders"
@@ -283,6 +288,85 @@
     renderInventory();
   }
 
+  const EVENT_LABELS = {
+    order_created: "Order created",
+    utr_submitted: "UTR submitted",
+    status_changed: "Status updated"
+  };
+
+  function renderPayments() {
+    const s = state.paymentSummary || { collected: 0, verifying: 0, verifying_count: 0, awaiting: 0, awaiting_count: 0 };
+    $("#pay-collected").textContent = rupees(s.collected);
+    $("#pay-verifying").textContent = rupees(s.verifying);
+    $("#pay-verifying-cnt").textContent = `${s.verifying_count} ${s.verifying_count === 1 ? "order" : "orders"}`;
+    $("#pay-awaiting").textContent = rupees(s.awaiting);
+    $("#pay-awaiting-cnt").textContent = `${s.awaiting_count} ${s.awaiting_count === 1 ? "order" : "orders"}`;
+
+    const listBox = $("#payments-list");
+    if (!state.payments.length) {
+      listBox.innerHTML = `<div class="empty">No payment records found${state.payStatus !== "all" ? ` for "${esc(PAY_STATUS_MAP[state.payStatus] || state.payStatus)}"` : ""}.</div>`;
+    } else {
+      listBox.innerHTML = state.payments.map(p => {
+        const cancelled = p.order_status === "cancelled";
+        const actionBtn = cancelled
+          ? `<span class="badge badge--cancelled">Order cancelled</span>`
+          : (p.payment_status === "paid"
+            ? `<button type="button" class="btn btn--line btn--sm" data-set-pay="pending" data-pay-order="${p.order_id}">Mark awaiting</button>`
+            : `<button type="button" class="btn btn--ink btn--sm" data-set-pay="paid" data-pay-order="${p.order_id}">Mark paid</button>`);
+        return `
+          <article class="pay-row">
+            <div class="pay-row__main">
+              <div class="pay-row__title">
+                <b>${esc(p.order_code)}</b>
+                <span class="badge badge--pay-status badge--pay-${esc(p.payment_status)}">${esc(PAY_STATUS_MAP[p.payment_status] || p.payment_status)}</span>
+                <span class="badge badge--pay">${esc(PAY_LABELS[p.payment_method] || "UPI")}</span>
+              </div>
+              <p class="pay-row__cust">${esc(p.customer_name)}${p.customer_email ? ` · ${esc(p.customer_email)}` : ""}${p.customer_phone ? ` · ${esc(p.customer_phone)}` : ""}</p>
+              <p class="pay-row__meta">
+                <span>UTR: <b>${p.utr ? esc(p.utr) : "Not submitted"}</b></span>
+                <span>Updated: ${esc(formatDate(p.updated_at))}</span>
+              </p>
+            </div>
+            <div class="pay-row__side">
+              <b class="pay-row__amt">${p.total_amount !== null ? rupees(p.total_amount) : "TBD"}</b>
+              ${actionBtn}
+            </div>
+          </article>`;
+      }).join("");
+    }
+
+    const evBox = $("#payment-events");
+    if (!state.paymentEvents.length) {
+      evBox.innerHTML = `<div class="empty">No payment activity logged yet.</div>`;
+      return;
+    }
+    evBox.innerHTML = state.paymentEvents.map(ev => `
+      <div class="ev-row">
+        <span class="ev-dot ev-dot--${esc(ev.new_status)}"></span>
+        <div class="ev-body">
+          <div class="ev-top">
+            <b>${esc(ev.order_code)}</b>
+            <span>${esc(EVENT_LABELS[ev.event_type] || ev.event_type)}</span>
+            <span class="badge badge--pay-${esc(ev.new_status)}">${esc(PAY_STATUS_MAP[ev.new_status] || ev.new_status)}</span>
+            ${ev.amount !== null ? `<span class="ev-amt">${rupees(ev.amount)}</span>` : ""}
+          </div>
+          <p class="ev-note">${esc(ev.note || "")}${ev.utr ? ` · UTR: <b>${esc(ev.utr)}</b>` : ""} · by <b>${esc(ev.actor)}</b>${ev.customer_name ? ` · ${esc(ev.customer_name)}` : ""}</p>
+        </div>
+        <time class="ev-time">${esc(formatDate(ev.created_at))}</time>
+      </div>`).join("");
+  }
+
+  async function loadPayments() {
+    const params = new URLSearchParams();
+    if (state.payStatus !== "all") params.set("status", state.payStatus);
+    if (state.payQuery.trim()) params.set("q", state.payQuery.trim());
+    const res = await api(`/api/admin/payments?${params.toString()}`);
+    state.paymentSummary = res.summary || null;
+    state.payments = res.payments || [];
+    state.paymentEvents = res.events || [];
+    renderPayments();
+  }
+
   async function loadCustomers() {
     const params = new URLSearchParams();
     if (state.customerQuery.trim()) params.set("q", state.customerQuery.trim());
@@ -293,7 +377,7 @@
 
   async function refreshAll() {
     try {
-      await Promise.all([loadOverview(), loadOrders(), loadCustomers(), loadInventory()]);
+      await Promise.all([loadOverview(), loadOrders(), loadPayments(), loadCustomers(), loadInventory()]);
     } catch (err) {
       if (err.status === 401) { showAuth("Your session expired. Please sign in again."); return; }
       toast(err.message, true);
@@ -351,7 +435,12 @@
 
   function switchTab(tab) {
     state.tab = tab;
-    const map = { orders: ["tab-orders", "panel-orders"], customers: ["tab-customers", "panel-customers"], inventory: ["tab-inventory", "panel-inventory"] };
+    const map = {
+      orders: ["tab-orders", "panel-orders"],
+      payments: ["tab-payments", "panel-payments"],
+      customers: ["tab-customers", "panel-customers"],
+      inventory: ["tab-inventory", "panel-inventory"]
+    };
     for (const [k, [tid, pid]] of Object.entries(map)) {
       const on = k === tab;
       $("#" + tid).classList.toggle("is-active", on);
@@ -360,8 +449,44 @@
     }
   }
   $("#tab-orders").addEventListener("click", () => switchTab("orders"));
+  $("#tab-payments").addEventListener("click", () => switchTab("payments"));
   $("#tab-customers").addEventListener("click", () => switchTab("customers"));
   $("#tab-inventory").addEventListener("click", () => switchTab("inventory"));
+
+  $("#pay-pills").addEventListener("click", async e => {
+    const btn = e.target.closest("[data-pay-status]");
+    if (!btn) return;
+    state.payStatus = btn.dataset.payStatus;
+    $$("[data-pay-status]", $("#pay-pills")).forEach(b => b.classList.toggle("is-active", b === btn));
+    try { await loadPayments(); } catch (err) { toast(err.message, true); }
+  });
+
+  let paySearchTimer = null;
+  $("#pay-search").addEventListener("input", e => {
+    state.payQuery = e.target.value;
+    clearTimeout(paySearchTimer);
+    paySearchTimer = setTimeout(() => { loadPayments().catch(err => toast(err.message, true)); }, 260);
+  });
+
+  $("#payments-list").addEventListener("click", async e => {
+    const btn = e.target.closest("[data-set-pay]");
+    if (!btn) return;
+    const orderId = btn.dataset.payOrder;
+    const nextStatus = btn.dataset.setPay;
+    btn.disabled = true;
+    try {
+      await api(`/api/admin/orders/${orderId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ payment_status: nextStatus })
+      });
+      await Promise.all([loadOverview(), loadPayments(), loadOrders()]);
+      toast(nextStatus === "paid" ? "Marked as paid" : "Marked as awaiting payment");
+    } catch (err) {
+      if (err.status === 401) showAuth("Session expired. Please sign in again.");
+      else toast(err.message, true);
+      btn.disabled = false;
+    }
+  });
 
   $("#kpis").addEventListener("click", async e => {
     const card = e.target.closest("[data-jump-tab]");
@@ -443,7 +568,7 @@
           method: "PATCH",
           body: JSON.stringify({ status, payment_status, current_location, courier, tracking_id, notes, restore_stock: restore })
         });
-        await Promise.all([loadOverview(), loadOrders(), restore ? loadInventory() : Promise.resolve()]);
+        await Promise.all([loadOverview(), loadOrders(), loadPayments(), restore ? loadInventory() : Promise.resolve()]);
         toast(restore && status === "cancelled" ? "Order cancelled and stock restored" : "Order updated");
       } catch (err) {
         if (err.status === 401) showAuth("Session expired. Please sign in again.");

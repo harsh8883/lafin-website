@@ -77,7 +77,7 @@
     <section class="kpis" aria-label="Store overview" id="kpis">
       <button type="button" class="kpi" data-jump-tab="orders"><span>Total orders</span><b id="kpi-orders">—</b></button>
       <button type="button" class="kpi kpi--warn" data-jump-tab="orders" data-jump-status="pending"><span>Pending orders</span><b id="kpi-pending">—</b></button>
-      <button type="button" class="kpi" data-jump-tab="orders"><span>Revenue</span><b id="kpi-revenue">—</b></button>
+      <button type="button" class="kpi" data-jump-tab="payments"><span>Revenue</span><b id="kpi-revenue">—</b></button>
       <button type="button" class="kpi" data-jump-tab="customers"><span>Customers</span><b id="kpi-customers">—</b></button>
       <button type="button" class="kpi" data-jump-tab="inventory"><span>Bottles in stock</span><b id="kpi-stock">—</b></button>
       <button type="button" class="kpi kpi--alert" data-jump-tab="inventory"><span>Low / out of stock</span><b id="kpi-alerts">—</b></button>
@@ -85,6 +85,7 @@
 
     <div class="tabs" role="tablist" aria-label="Admin sections">
       <button class="tab is-active" type="button" role="tab" id="tab-orders" aria-selected="true" aria-controls="panel-orders">Orders</button>
+      <button class="tab" type="button" role="tab" id="tab-payments" aria-selected="false" aria-controls="panel-payments">Payments</button>
       <button class="tab" type="button" role="tab" id="tab-customers" aria-selected="false" aria-controls="panel-customers">Customers</button>
       <button class="tab" type="button" role="tab" id="tab-inventory" aria-selected="false" aria-controls="panel-inventory">Inventory &amp; Prices</button>
     </div>
@@ -103,6 +104,32 @@
         <input type="search" class="search" id="order-search" placeholder="Search order code, name, phone, PIN…">
       </div>
       <div id="orders-list" class="orders"></div>
+    </section>
+
+    <!-- Payments panel -->
+    <section id="panel-payments" role="tabpanel" aria-labelledby="tab-payments" hidden>
+      <div class="pay-summary" id="pay-summary">
+        <article class="pay-stat pay-stat--ok"><span>Paid / collected</span><b id="pay-collected">₹0</b></article>
+        <article class="pay-stat pay-stat--info"><span>UTR submitted</span><b id="pay-verifying">₹0</b><small id="pay-verifying-cnt">0 orders</small></article>
+        <article class="pay-stat pay-stat--warn"><span>Awaiting payment</span><b id="pay-awaiting">₹0</b><small id="pay-awaiting-cnt">0 orders</small></article>
+      </div>
+
+      <div class="toolbar">
+        <div class="pills" role="group" aria-label="Filter payments by status" id="pay-pills">
+          <button type="button" class="pill is-active" data-pay-status="all">All</button>
+          <button type="button" class="pill" data-pay-status="submitted">UTR submitted</button>
+          <button type="button" class="pill" data-pay-status="paid">Paid</button>
+          <button type="button" class="pill" data-pay-status="pending">Awaiting</button>
+        </div>
+        <input type="search" class="search" id="pay-search" placeholder="Search order code, customer, UTR…">
+      </div>
+
+      <div id="payments-list" class="pay-list"></div>
+
+      <div class="pay-log-wrap">
+        <h3>Payment activity timeline</h3>
+        <div id="payment-events" class="pay-events"></div>
+      </div>
     </section>
 
     <!-- Customers panel -->

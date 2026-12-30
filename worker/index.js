@@ -500,12 +500,19 @@ async function handleCreateOrder(request, env, url) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
     )
     .bind(orderCode, customer.id, customer.email, name, phone, address, pin, notes, JSON.stringify(lineItems), finalTotal, paymentMethod);
+  const logPayStmt = env.DB
+    .prepare(
+      `INSERT INTO payment_events (order_id, order_code, customer_name, customer_email, amount, payment_method, event_type, old_status, new_status, utr, actor, note)
+       SELECT id, order_code, customer_name, customer_email, total_amount, payment_method, 'order_created', '', 'pending', '', 'customer', 'Order placed — awaiting UPI payment'
+       FROM orders WHERE order_code = ?`
+    )
+    .bind(orderCode);
   const syncPhoneStmt = phone
     ? [env.DB.prepare("UPDATE customers SET phone = ?, updated_at = datetime('now') WHERE id = ? AND (phone = '' OR phone IS NULL)").bind(phone, customer.id)]
     : [];
 
   try {
-    await env.DB.batch([...updateStmts, insertStmt, ...syncPhoneStmt]);
+    await env.DB.batch([...updateStmts, insertStmt, logPayStmt, ...syncPhoneStmt]);
   } catch (err) {
     const msg = String(err?.message || "");
     if (/CHECK constraint|CONSTRAINT/i.test(msg)) {
@@ -545,7 +552,7 @@ async function handleSubmitPaymentRef(request, env, url, orderCodeRaw) {
   if (utr.length < 6) return badRequest("Please enter a valid UPI Transaction ID / UTR (at least 6 characters).");
 
   const existing = await env.DB
-    .prepare("SELECT id, customer_id, payment_status FROM orders WHERE order_code = ?")
+    .prepare("SELECT id, customer_id, customer_name, customer_email, total_amount, payment_method, payment_status FROM orders WHERE order_code = ?")
     .bind(orderCode)
     .first();
   if (!existing || Number(existing.customer_id) !== Number(customer.id)) {
@@ -555,10 +562,17 @@ async function handleSubmitPaymentRef(request, env, url, orderCodeRaw) {
     return json({ ok: true, payment_status: "paid", utr });
   }
 
-  await env.DB
-    .prepare("UPDATE orders SET utr = ?, payment_status = 'submitted', updated_at = datetime('now') WHERE id = ?")
-    .bind(utr, existing.id)
-    .run();
+  await env.DB.batch([
+    env.DB
+      .prepare("UPDATE orders SET utr = ?, payment_status = 'submitted', updated_at = datetime('now') WHERE id = ?")
+      .bind(utr, existing.id),
+    env.DB
+      .prepare(
+        `INSERT INTO payment_events (order_id, order_code, customer_name, customer_email, amount, payment_method, event_type, old_status, new_status, utr, actor, note)
+         VALUES (?, ?, ?, ?, ?, ?, 'utr_submitted', ?, 'submitted', ?, 'customer', 'Customer submitted UPI UTR reference')`
+      )
+      .bind(existing.id, orderCode, existing.customer_name || customer.name, existing.customer_email || customer.email, existing.total_amount, existing.payment_method || "upi", existing.payment_status || "pending", utr)
+  ]);
 
   return json({ ok: true, payment_status: "submitted", utr });
 }
@@ -863,9 +877,125 @@ async function handleUpdateOrder(request, env, id) {
     );
   }
 
+  const oldPayStatus = existing.payment_status || "pending";
+  if (nextPayStatus !== oldPayStatus) {
+    stmts.push(
+      env.DB
+        .prepare(
+          `INSERT INTO payment_events (order_id, order_code, customer_name, customer_email, amount, payment_method, event_type, old_status, new_status, utr, actor, note)
+           VALUES (?, ?, ?, ?, ?, ?, 'status_changed', ?, ?, ?, 'admin', ?)`
+        )
+        .bind(
+          orderId,
+          existing.order_code,
+          existing.customer_name,
+          existing.customer_email || "",
+          existing.total_amount,
+          existing.payment_method || "upi",
+          oldPayStatus,
+          nextPayStatus,
+          existing.utr || "",
+          nextPayStatus === "paid" ? "Payment verified & marked paid" : `Admin changed payment status to ${nextPayStatus}`
+        )
+    );
+  }
+
   await env.DB.batch(stmts);
   const updated = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first();
   return json({ ok: true, order: formatOrder(updated) });
+}
+
+async function handleListPayments(env, url) {
+  const status = cleanStr(url.searchParams.get("status"), 20).toLowerCase();
+  const q = cleanStr(url.searchParams.get("q"), 80).toLowerCase();
+
+  const { results: allOrders } = await env.DB
+    .prepare("SELECT id, order_code, customer_name, customer_email, customer_phone, total_amount, payment_method, payment_status, status, utr, created_at, updated_at FROM orders ORDER BY id DESC LIMIT 300")
+    .all();
+
+  const rows = allOrders || [];
+  let collected = 0;
+  let verifying = 0;
+  let verifyingCount = 0;
+  let awaiting = 0;
+  let awaitingCount = 0;
+
+  for (const o of rows) {
+    if (o.status === "cancelled") continue;
+    const amt = o.total_amount === null ? 0 : Number(o.total_amount);
+    if (o.payment_status === "paid") collected += amt;
+    else if (o.payment_status === "submitted") { verifying += amt; verifyingCount++; }
+    else { awaiting += amt; awaitingCount++; }
+  }
+
+  const payments = rows
+    .filter(o => {
+      if (status && status !== "all") {
+        if (!ALLOWED_PAYMENT_STATUSES.has(status)) return false;
+        if ((o.payment_status || "pending") !== status) return false;
+      }
+      if (q) {
+        const hay = `${o.order_code} ${o.customer_name} ${o.customer_email} ${o.customer_phone} ${o.utr}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .map(o => ({
+      order_id: Number(o.id),
+      order_code: o.order_code,
+      customer_name: o.customer_name,
+      customer_email: o.customer_email || "",
+      customer_phone: o.customer_phone || "",
+      total_amount: o.total_amount === null ? null : Number(o.total_amount),
+      payment_method: ALLOWED_PAYMENTS.has(o.payment_method) ? o.payment_method : "upi",
+      payment_status: ALLOWED_PAYMENT_STATUSES.has(o.payment_status) ? o.payment_status : "pending",
+      order_status: o.status,
+      utr: o.utr || "",
+      created_at: o.created_at,
+      updated_at: o.updated_at
+    }));
+
+  const { results: evRows } = await env.DB
+    .prepare("SELECT id, order_id, order_code, customer_name, customer_email, amount, payment_method, event_type, old_status, new_status, utr, actor, note, created_at FROM payment_events ORDER BY id DESC LIMIT 200")
+    .all();
+
+  const events = (evRows || []).filter(ev => {
+    if (status && status !== "all" && ALLOWED_PAYMENT_STATUSES.has(status) && ev.new_status !== status) return false;
+    if (q) {
+      const hay = `${ev.order_code} ${ev.customer_name} ${ev.customer_email} ${ev.utr} ${ev.note}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).map(ev => ({
+    id: Number(ev.id),
+    order_id: Number(ev.order_id),
+    order_code: ev.order_code,
+    customer_name: ev.customer_name,
+    customer_email: ev.customer_email,
+    amount: ev.amount === null ? null : Number(ev.amount),
+    payment_method: ev.payment_method || "upi",
+    event_type: ev.event_type,
+    old_status: ev.old_status || "",
+    new_status: ev.new_status || "pending",
+    utr: ev.utr || "",
+    actor: ev.actor || "system",
+    note: ev.note || "",
+    created_at: ev.created_at
+  }));
+
+  return json({
+    ok: true,
+    summary: {
+      collected,
+      verifying,
+      verifying_count: verifyingCount,
+      awaiting,
+      awaiting_count: awaitingCount,
+      total_count: rows.length
+    },
+    payments,
+    events
+  });
 }
 
 async function handleDeleteOrder(env, id) {
@@ -873,7 +1003,10 @@ async function handleDeleteOrder(env, id) {
   if (!Number.isInteger(orderId) || orderId < 1) return badRequest("Invalid order ID.");
   const existing = await env.DB.prepare("SELECT id FROM orders WHERE id = ?").bind(orderId).first();
   if (!existing) return json({ ok: false, error: "Order not found." }, 404);
-  await env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(orderId).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM payment_events WHERE order_id = ?").bind(orderId),
+    env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(orderId)
+  ]);
   return json({ ok: true });
 }
 
@@ -940,6 +1073,7 @@ export default {
           return json({ ok: true, email: auth.session.admin_email });
         }
         if (path === "/api/admin/overview" && method === "GET") return await handleOverview(env);
+        if (path === "/api/admin/payments" && method === "GET") return await handleListPayments(env, url);
         if (path === "/api/admin/customers" && method === "GET") return await handleListCustomers(env, url);
         if (path === "/api/admin/inventory" && method === "GET") return await handleCatalog(env);
         if (path === "/api/admin/inventory" && method === "PUT") return await handleUpdateInventory(request, env);
