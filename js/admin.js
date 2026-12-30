@@ -118,7 +118,9 @@
       box.innerHTML = `<div class="empty">No registered customers yet. Customers who create an account in the bag will appear here.</div>`;
       return;
     }
-    box.innerHTML = state.customers.map(c => {
+    const total = state.customers.length;
+    box.innerHTML = state.customers.map((c, idx) => {
+      const displayNo = total - idx; // Oldest customer is #1, newest is #N (never leaves gaps after deletions)
       const waPhone = String(c.phone || "").replace(/\D/g, "");
       return `
         <article class="cust-card">
@@ -127,7 +129,7 @@
               <h3>${esc(c.name)}</h3>
               <p>${esc(c.email)}</p>
             </div>
-            <span class="badge badge--confirmed">#${c.id}</span>
+            <span class="badge badge--confirmed">#${displayNo}</span>
           </div>
           <div class="cust-card__meta">
             <span><b>Phone:</b> ${c.phone ? esc(c.phone) : "—"}</span>
